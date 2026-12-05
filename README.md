@@ -19,8 +19,7 @@ hviezd tvoria jeden celok.
 Trubicu v čase necháva **každé** teleso: hviezdy poľa aj pomenovaných sústáv,
 ich planéty a rovnako aj čierna diera — tá je v strede statická, takže jej
 svetová čiara nie je skrutka, ale **zvislý stĺp priamo v osi bloku**
-(vlastný shader: tmavý horizont + Fresnelov okraj, orezávaný tou istou
-rovinou ako ostatné trubice).
+(žiarivý emissive stĺp orezávaný tou istou rovinou ako ostatné trubice).
 
 ## Ako to funguje
 
@@ -62,12 +61,14 @@ stavu, takže uzávery svetových trubíc presne sedia v rovine rezu.
   s polomerom), teda uhlová rýchlosť klesá s r — sústavy sa za slider časom
   navzájom šmýkajú a tvoria špirálový vzor. Galaktické častice sa točia tou
   istou krivkou priamo vo vertex shaderi.
-- **Časové osi:** slider [0,1] = 3 simulované roky vnútri sústavy; galaktický
-  obeh je na tú istos os zkomprimovaný, aby bol šmyk viditeľný.
-- **Čierna diera:** horizont (čierna guľa), fotónový prstenec, billboardový
-  „halo“ prstenec a akrečný disk ve shaderu — swirl s radiálne rastúcou
-  rýchlosťou, teplotný gradient a dopplerovský beam na strane, ktorá sa k
-  kamere blíž.
+- **Časové osi:** slider [0,1] = 9 simulovaných rokov vnútri sústavy; blok má
+  48 jednotiek výšky, takže pri plnom posunutí je časopriestorový objekt s
+  trubicami naozaj masívny a dlhý. Galaktický obeh je na tú istú os
+  zkomprimovaný, aby bol šmyk viditeľný.
+- **Čierna diera:** v 2D vesmíre je to kotúč v galaktickej rovine (čierny disk,
+  fotónový prstenec, akrečný disk ve shaderu — žiadna guľa); jej svetová čiara
+  je statická, teda zvislý žiarivý stĺp v osi bloku, orezávaný tou istou
+  rovinou ako všetky ostatné trubice.
 
 ## Štruktúra
 

@@ -12,8 +12,8 @@
 // trubicu — rovnako ako čierna diera, ktorej svetová čiara je zvislá.
 
 export const TWO = Math.PI * 2;
-export const H = 16;              // výška bloku (os času) v scénových jednotkách
-export const SPAN_YEARS = 3;      // simulovaných rokov na celý slider
+export const H = 48;              // výška bloku (os času) v scénových jednotkách
+export const SPAN_YEARS = 9;      // simulovaných rokov na celý slider
 export const GAL_V = 8;           // plochá rotačná krivka: obr./čas = GAL_V / r
 export const PANE = 140;          // strana „kart“ 2D rezu (galaktická rovina)
 export const FIELD_R_MAX = 64;    // vonkajší polomer galaxie s poľom hviezd

@@ -15,7 +15,7 @@ export function createVisuals(stageEl) {
   scene.fog = new THREE.FogExp2(0x070b17, 0.0032);
 
   const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, 0.1, 2600);
-  camera.position.set(0, -22, 100);
+  camera.position.set(0, -30, 135);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setSize(innerWidth, innerHeight);
@@ -48,10 +48,12 @@ export function createVisuals(stageEl) {
   let useBloom = true;
 
   // ——— Čierna diera v galaktickom strede ———
+  // 2D vesmír → diera je kotúč v galaktickej rovine (nie guľa): jej svetová
+  // čiara je zvislý stĺp v bloku (block.js) a rez otvára jej okamihy.
   const blackHole = new THREE.Group();
   const horizon = new THREE.Mesh(
-    new THREE.SphereGeometry(1.5, 32, 24),
-    new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }),
+    new THREE.CircleGeometry(1.55, 64),
+    new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, side: THREE.DoubleSide }),
   );
   blackHole.add(horizon);
 
@@ -100,11 +102,6 @@ export function createVisuals(stageEl) {
   });
   const photonRing = new THREE.Mesh(new THREE.RingGeometry(1.56, 1.72, 128), photonMat());
   blackHole.add(photonRing);
-  // Fotónový „halo“ prstenec, ktorý je vždy kolmý na pohľad (námeta gravitačného
-  // linsovania z filmu Interstellar) — billboard na kameru.
-  const halo = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.76, 128), photonMat());
-  halo.material.opacity = 0.5;
-  blackHole.add(halo);
   scene.add(blackHole);
 
   // ——— Galaktické častice: diferenčný obeh priamo vo vertex shaderi ———
@@ -239,11 +236,10 @@ export function createVisuals(stageEl) {
     diskUniforms.uTime.value = t * 6;
     diskUniforms.uWall.value = wall;
     diskUniforms.uCamPhi.value = Math.atan2(camera.position.y, camera.position.x);
-    halo.quaternion.copy(camera.quaternion);
     // Hmla prispôsobená vzdialenosti: pri zomknutí na planétu hustá, pri
     // monumentálnom záberi na celú galaxiu tak riedka, že nič nezahmlí.
     const d = camera.position.distanceTo(orbit.target);
-    scene.fog.density = 0.0032 * THREE.MathUtils.clamp(150 / Math.max(d, 1), 0.16, 1);
+    scene.fog.density = 0.0032 * THREE.MathUtils.clamp(220 / Math.max(d, 1), 0.16, 1);
     if (useBloom) composer.render();
     else renderer.render(scene, camera);
   }

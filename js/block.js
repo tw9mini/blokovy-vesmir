@@ -10,9 +10,9 @@
 import * as THREE from 'three';
 import { TWO, H, PANE, bodyPos, orbitPath } from './physics.js';
 
-const STEPS = 700;        // rozlíšenie trubíc pomenovaných sústáv
+const STEPS = 900;        // rozlíšenie trubíc pomenovaných sústáv
 const F_STEPS = 320;      // trubice hviezd poľa
-const F_PSTEPS = 260;     // trubice planét poľa
+const F_PSTEPS = 420;     // trubice planét poľa
 
 export function createBlock(scene) {
   const block = new THREE.Group();
@@ -294,44 +294,27 @@ export function createBlock(scene) {
   }
 
   // ——— Čierna diera ako svetová čiara: zvislá trubica v osi bloku ———
-  // Statická v galaktickom strede → jej svetová čiara nie je skrutka, ale
-  // priamka. Shader orezáva nad rovinou rezu ručne (bez clippingPlanes).
-  const bhUniforms = { uCut: { value: 0 } };
+  // V 2D vesmíre je diera kotúč v galaktickej rovine (žiadna guľa); jej
+  // svetová čiara je statická, teda zvislý stĺp v osi bloku. Trubica je
+  // žiarivá (emissive) a orezávaná tou istou clipping rovinou ako všetky
+  // ostatné trubice — z každého uhla je center bloku jej stĺp.
   const bhTube = new THREE.Mesh(
-    extrudedWorldTube(u => ({ x: 0, y: 0, z: H * (u - 0.5) }), 1.55, 24, 4),
-    new THREE.ShaderMaterial({
-      uniforms: bhUniforms,
-      vertexShader: `
-        varying float vZ;
-        varying vec3 vN, vV;
-        void main(){
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vZ = wp.z;
-          vN = normalize(normalMatrix * normal);
-          vec4 mv = viewMatrix * wp;
-          vV = normalize(-mv.xyz);
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: `
-        uniform float uCut;
-        varying float vZ;
-        varying vec3 vN, vV;
-        void main(){
-          if (vZ > uCut + 0.001) discard;
-          float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
-          // zosilnenie k orezávacej rovine: vrchol stĺpa = diera v tomto okamihu
-          float near = smoothstep(uCut - 4.0, uCut, vZ);
-          vec3 col = vec3(0.012, 0.014, 0.022) + vec3(1.0, 0.42, 0.12) * (fr * 2.2 + near * 0.4);
-          gl_FragColor = vec4(col, 1.0);
-        }`,
+    extrudedWorldTube(u => ({ x: 0, y: 0, z: H * (u - 0.5) }), 1.7, 24, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0x140a04, roughness: 0.5, metalness: 0.1,
+      emissive: 0xff7a1a, emissiveIntensity: 0.5,
+      clippingPlanes: [cutPlane],
     }),
   );
   bhTube.frustumCulled = false;
   bhTube.visible = false;
   tubeGroup.add(bhTube);
   const bhCap = new THREE.Mesh(
-    new THREE.CircleGeometry(1.62, 48),
-    new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.CircleGeometry(1.78, 48),
+    new THREE.MeshStandardMaterial({
+      color: 0x000000, roughness: 0.6, side: THREE.DoubleSide,
+      emissive: 0xff8a2a, emissiveIntensity: 0.85,
+    }),
   );
   bhCap.visible = false;
   tubeGroup.add(bhCap);
@@ -357,7 +340,6 @@ export function createBlock(scene) {
     bhTube.visible = t > 0;
     bhCap.visible = t > 0;
     bhCap.position.set(0, 0, z + 0.004);
-    bhUniforms.uCut.value = z;
     sliceGroup.position.z = z;
     return z;
   }

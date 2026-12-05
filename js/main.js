@@ -361,7 +361,7 @@ function showExploration() {
   $('chapterLabel').textContent = L().exploreLabel;
   $('chapterText').textContent = L().exploreText;
   $('skip').style.display = 'none';
-  tweenCamera(new THREE.Vector3(0, -36, 100), new THREE.Vector3(0, 0, 0), 1.6);
+  tweenCamera(new THREE.Vector3(0, -48, 135), new THREE.Vector3(0, 0, 0), 1.6);
   for (const id of ['three', 'time', 'auto', 'planets', 'stars', 'scale']) $(id).disabled = false;
   $('pip').style.display = 'block';
   time = 0.5;
@@ -385,7 +385,7 @@ function restart() {
   $('follow').value = '';
   orbit.enabled = false;
   orbit.target.set(0, 0, 0);
-  camera.position.set(0, -22, 100);
+  camera.position.set(0, -30, 135);
   camera.lookAt(0, 0, 0);
   $('skip').style.display = 'block';
   $('pip').style.display = 'none';
@@ -444,7 +444,7 @@ for (const [id, key] of [['tgOrbits', 'orbits'], ['tgTrails', 'trails'], ['tgLab
 $('camGalaxyBtn').onclick = () => {
   followIdx = null;
   $('follow').value = '';
-  tweenCamera(new THREE.Vector3(0, -36, 100), new THREE.Vector3(0, 0, 0));
+  tweenCamera(new THREE.Vector3(0, -48, 135), new THREE.Vector3(0, 0, 0));
 };
 $('camSystemBtn').onclick = () => {
   camTween = null;
@@ -456,7 +456,7 @@ $('follow').onchange = e => {
 };
 $('langSk').onclick = () => { if (lang !== 'sk') { lang = 'sk'; store.set('sk'); applyLang(); } };
 $('langEn').onclick = () => { if (lang !== 'en') { lang = 'en'; store.set('en'); applyLang(); } };
-renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -36, 100), new THREE.Vector3(0, 0, 0));
+renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -48, 135), new THREE.Vector3(0, 0, 0));
 
 const followTarget = new THREE.Vector3();
 const followDelta = new THREE.Vector3();
@@ -496,34 +496,34 @@ function introFrame(el) {
 
   // kamera
   if (ci === 0) {
-    camPos.set(Math.sin(el * 0.05) * 12, -22, 100);
+    camPos.set(Math.sin(el * 0.05) * 14, -30, 135);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 1) {
     const k = smooth(10, 20, el);
-    camPos.set(0, -22 - 18 * k, 100 - 26 * k);
+    camPos.set(0, -30 - 24 * k, 135 - 34 * k);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 2) {
     const a = smooth(20, 38, el) * 0.9;
-    camPos.set(Math.sin(a) * 66, -Math.cos(a) * 66, 52 + 8 * a);
+    camPos.set(Math.sin(a) * 84, -Math.cos(a) * 84, 68 + 10 * a);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 3) {
     const a = 0.9, k = smooth(38, 46, el);
     camPos.set(
-      THREE.MathUtils.lerp(Math.sin(a) * 66, 50, k),
-      THREE.MathUtils.lerp(-Math.cos(a) * 66, -52, k),
-      THREE.MathUtils.lerp(52 + 8 * a, 40, k),
+      THREE.MathUtils.lerp(Math.sin(a) * 84, 66, k),
+      THREE.MathUtils.lerp(-Math.cos(a) * 84, -68, k),
+      THREE.MathUtils.lerp(68 + 10 * a, 54, k),
     );
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 4) {
     const a2 = smooth(50, 60, el) * 1.1;
     camPos.set(
-      52 * Math.cos(a2) + 60 * Math.sin(a2),
-      -52 * Math.sin(a2) + 60 * Math.cos(a2),
-      44 + 22 * smooth(50, 60, el),
+      68 * Math.cos(a2) + 78 * Math.sin(a2),
+      -68 * Math.sin(a2) + 78 * Math.cos(a2),
+      58 + 30 * smooth(50, 60, el),
     );
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
@@ -532,9 +532,9 @@ function introFrame(el) {
     const k = smooth(60, 66, el);
     const sun = bodies.find(b => b.isStar && b.sys.key === 'sun');
     const sp = bodyPos(sun, 1);
-    camPos.set(sp.x * 1.5, sp.y * 1.5, 40);
+    camPos.set(sp.x * 1.5, sp.y * 1.5, 52);
     camera.position.lerpVectors(
-      new THREE.Vector3(52 * Math.cos(1.1) + 60 * Math.sin(1.1), -52 * Math.sin(1.1) + 60 * Math.cos(1.1), 66),
+      new THREE.Vector3(68 * Math.cos(1.1) + 78 * Math.sin(1.1), -68 * Math.sin(1.1) + 78 * Math.cos(1.1), 88),
       camPos, k);
     orbit.target.lerpVectors(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sp.x, sp.y, 0), k);
   }
