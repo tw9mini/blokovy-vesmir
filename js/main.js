@@ -29,6 +29,7 @@ scene.add(flat);
 
 // ——— stav ———
 let planetCount = 4;
+let starCount = 220;
 let bodies = [];
 let state = 'intro';
 let paused = false, playing = false;
@@ -44,6 +45,37 @@ const starLights = [];
 
 // ——— 2D vrstva (disks, dráhy, stopy, menovky) ———
 let entities = null;
+
+// ——— body hviezd poľa: jedna Points geometria v orezávacej rovine ———
+const fieldGlowTex = visuals.makeGlowTexture();
+let fieldGlow = null;
+function rebuildFieldGlow(list) {
+  if (fieldGlow) {
+    fieldGlow.points.parent && fieldGlow.points.parent.remove(fieldGlow.points);
+    fieldGlow.points.geometry.dispose();
+    fieldGlow.points.material.dispose();
+    fieldGlow = null;
+  }
+  if (!list.length) return;
+  const pos = new Float32Array(list.length * 3);
+  const col = new Float32Array(list.length * 3);
+  const c = new THREE.Color();
+  list.forEach((b, i) => {
+    c.set(b.color);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 2.6, sizeAttenuation: true, map: fieldGlowTex, vertexColors: true,
+    transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  block.overlay.add(points);
+  fieldGlow = { points, list };
+}
 
 function smooth(a, b, x) {
   const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
@@ -178,18 +210,28 @@ function updateSliceEntities(t) {
     const d = camera.position.distanceTo(g.sprite.position);
     g.sprite.scale.setScalar(Math.min(g.base, d * 0.14));
   }
+  if (fieldGlow) {
+    const pos = fieldGlow.points.geometry.attributes.position.array;
+    for (let i = 0; i < fieldGlow.list.length; i++) {
+      const p = bodyPos(fieldGlow.list[i], t);
+      pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = 0;
+    }
+    fieldGlow.points.geometry.attributes.position.needsUpdate = true;
+  }
 }
 
 function rebuild() {
-  bodies = makeBodies(planetCount);
+  bodies = makeBodies(planetCount, starCount);
   setBodies(bodies);
-  buildEntities(bodies);
+  const featured = bodies.filter(b => !b.isField);
+  buildEntities(featured);
   block.buildTubes(bodies);
   block.clearCards();
-  block.buildCards(bodies);
+  block.buildCards(featured);
+  rebuildFieldGlow(bodies.filter(b => b.isField && b.isStar));
   for (const l of starLights) { l.light.parent && l.light.parent.remove(l.light); }
   starLights.length = 0;
-  for (const b of bodies) {
+  for (const b of featured) {
     if (!b.isStar) continue;
     const light = new THREE.PointLight(b.sys.glow, 500, 120, 2);
     scene.add(light);
@@ -209,9 +251,11 @@ function buildLegend() {
   rows.push(`<span><i class="dot" style="background:#000;box-shadow:0 0 6px #ff9a3c"></i>${L().bodies.bh}</span>`);
   for (const b of bodies) {
     if (b.key === 'moon') continue;
+    if (b.isField) continue;
     if (!b.isStar && b.sys.key !== 'sun') continue;
     rows.push(`<span><i class="dot" style="background:#${b.color.toString(16).padStart(6, '0')}"></i>${L().bodies[b.key] || b.key}</span>`);
   }
+  rows.push(`<span><i class="dot" style="background:#ffd9a0"></i>${starCount} ${L().starsWord}</span>`);
   $('legend').innerHTML = rows.join('');
 }
 
@@ -222,8 +266,12 @@ function buildFollowOptions() {
   opt.value = '';
   opt.textContent = L().followFree;
   sel.appendChild(opt);
+  const bhOpt = document.createElement('option');
+  bhOpt.value = '-1';
+  bhOpt.textContent = L().bodies.bh;
+  sel.appendChild(bhOpt);
   for (const b of bodies) {
-    if (!b.isStar) continue;
+    if (!b.isStar || b.isField) continue;
     const o = document.createElement('option');
     o.value = String(bodies.indexOf(b));
     o.textContent = L().bodies[b.key] || b.key;
@@ -247,6 +295,7 @@ function syncControls() {
   $('auto').textContent = playing ? l.autoStop : l.autoPlay;
   $('timeLabel').textContent = l.timeLabel;
   $('planetsLabel').textContent = l.planetsLabel;
+  $('starsLabel').textContent = l.starsLabel;
   $('scaleLabel').textContent = l.scaleLabel;
   $('tgOrbits').textContent = l.orbits;
   $('tgTrails').textContent = l.trails;
@@ -312,8 +361,8 @@ function showExploration() {
   $('chapterLabel').textContent = L().exploreLabel;
   $('chapterText').textContent = L().exploreText;
   $('skip').style.display = 'none';
-  tweenCamera(new THREE.Vector3(0, -30, 84), new THREE.Vector3(0, 0, 0), 1.6);
-  for (const id of ['three', 'time', 'auto', 'planets', 'scale']) $(id).disabled = false;
+  tweenCamera(new THREE.Vector3(0, -36, 100), new THREE.Vector3(0, 0, 0), 1.6);
+  for (const id of ['three', 'time', 'auto', 'planets', 'stars', 'scale']) $(id).disabled = false;
   $('pip').style.display = 'block';
   time = 0.5;
   $('time').value = 500;
@@ -336,11 +385,11 @@ function restart() {
   $('follow').value = '';
   orbit.enabled = false;
   orbit.target.set(0, 0, 0);
-  camera.position.set(0, -18, 78);
+  camera.position.set(0, -22, 100);
   camera.lookAt(0, 0, 0);
   $('skip').style.display = 'block';
   $('pip').style.display = 'none';
-  for (const id of ['three', 'time', 'auto', 'planets', 'scale']) $(id).disabled = true;
+  for (const id of ['three', 'time', 'auto', 'planets', 'stars', 'scale']) $(id).disabled = true;
   flat.visible = true;
   block.sliceGroup.visible = false;
   unmountSlice();
@@ -373,6 +422,13 @@ $('time').oninput = e => {
 $('auto').onclick = () => { playing = !playing; syncControls(); };
 $('planets').oninput = e => { $('planetCount').textContent = e.target.value; };
 $('planets').onchange = e => { planetCount = +e.target.value; rebuild(); };
+$('stars').oninput = e => { $('starCount').textContent = e.target.value; };
+let starDebounce = 0;
+$('stars').onchange = e => {
+  starCount = +e.target.value;
+  clearTimeout(starDebounce);
+  starDebounce = setTimeout(rebuild, 120);
+};
 $('scale').oninput = e => {
   timeScale = 0.25 * Math.pow(24, +e.target.value / 100);
   $('scaleValue').textContent = '×' + timeScale.toFixed(1);
@@ -388,7 +444,7 @@ for (const [id, key] of [['tgOrbits', 'orbits'], ['tgTrails', 'trails'], ['tgLab
 $('camGalaxyBtn').onclick = () => {
   followIdx = null;
   $('follow').value = '';
-  tweenCamera(new THREE.Vector3(0, -30, 84), new THREE.Vector3(0, 0, 0));
+  tweenCamera(new THREE.Vector3(0, -36, 100), new THREE.Vector3(0, 0, 0));
 };
 $('camSystemBtn').onclick = () => {
   camTween = null;
@@ -400,7 +456,7 @@ $('follow').onchange = e => {
 };
 $('langSk').onclick = () => { if (lang !== 'sk') { lang = 'sk'; store.set('sk'); applyLang(); } };
 $('langEn').onclick = () => { if (lang !== 'en') { lang = 'en'; store.set('en'); applyLang(); } };
-renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -30, 84), new THREE.Vector3(0, 0, 0));
+renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -36, 100), new THREE.Vector3(0, 0, 0));
 
 const followTarget = new THREE.Vector3();
 const followDelta = new THREE.Vector3();
@@ -440,34 +496,34 @@ function introFrame(el) {
 
   // kamera
   if (ci === 0) {
-    camPos.set(Math.sin(el * 0.05) * 10, -18, 78);
+    camPos.set(Math.sin(el * 0.05) * 12, -22, 100);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 1) {
     const k = smooth(10, 20, el);
-    camPos.set(0, -18 - 16 * k, 78 - 20 * k);
+    camPos.set(0, -22 - 18 * k, 100 - 26 * k);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 2) {
     const a = smooth(20, 38, el) * 0.9;
-    camPos.set(Math.sin(a) * 52, -Math.cos(a) * 52, 44 + 6 * a);
+    camPos.set(Math.sin(a) * 66, -Math.cos(a) * 66, 52 + 8 * a);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 3) {
     const a = 0.9, k = smooth(38, 46, el);
     camPos.set(
-      THREE.MathUtils.lerp(Math.sin(a) * 52, 34, k),
-      THREE.MathUtils.lerp(-Math.cos(a) * 52, -38, k),
-      THREE.MathUtils.lerp(44 + 6 * a, 30, k),
+      THREE.MathUtils.lerp(Math.sin(a) * 66, 50, k),
+      THREE.MathUtils.lerp(-Math.cos(a) * 66, -52, k),
+      THREE.MathUtils.lerp(52 + 8 * a, 40, k),
     );
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 4) {
     const a2 = smooth(50, 60, el) * 1.1;
     camPos.set(
-      40 * Math.cos(a2) + 46 * Math.sin(a2),
-      -40 * Math.sin(a2) + 46 * Math.cos(a2),
-      34 + 18 * smooth(50, 60, el),
+      52 * Math.cos(a2) + 60 * Math.sin(a2),
+      -52 * Math.sin(a2) + 60 * Math.cos(a2),
+      44 + 22 * smooth(50, 60, el),
     );
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
@@ -476,9 +532,9 @@ function introFrame(el) {
     const k = smooth(60, 66, el);
     const sun = bodies.find(b => b.isStar && b.sys.key === 'sun');
     const sp = bodyPos(sun, 1);
-    camPos.set(sp.x * 1.6, sp.y * 1.6, 42);
+    camPos.set(sp.x * 1.5, sp.y * 1.5, 40);
     camera.position.lerpVectors(
-      new THREE.Vector3(40 * Math.cos(1.1) + 46 * Math.sin(1.1), -40 * Math.sin(1.1) + 46 * Math.cos(1.1), 52),
+      new THREE.Vector3(52 * Math.cos(1.1) + 60 * Math.sin(1.1), -52 * Math.sin(1.1) + 60 * Math.cos(1.1), 66),
       camPos, k);
     orbit.target.lerpVectors(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sp.x, sp.y, 0), k);
   }
@@ -515,9 +571,13 @@ function animate(now) {
     }
     updateSliceEntities(time);
     if (followIdx !== null) {
-      const p = bodyPos(bodies[followIdx], time);
       const z = block.cutPlane.constant;
-      followTarget.set(p.x, p.y, z);
+      if (followIdx === -1) {
+        followTarget.set(0, 0, z);
+      } else {
+        const p = bodyPos(bodies[followIdx], time);
+        followTarget.set(p.x, p.y, z);
+      }
       // kĺzavé sledovanie: ciel aj kamera sa posúvajú o rovnaký delta vektor
       followDelta.copy(followTarget).sub(orbit.target).multiplyScalar(1 - Math.pow(0.002, dt));
       orbit.target.add(followDelta);
@@ -532,6 +592,9 @@ function animate(now) {
     const p = bodyPos(sl.body, time);
     sl.light.position.set(p.x, p.y, lz);
   }
+  // čierna diera (horizont + disk) cestuje s orezávacou rovinou: vrchol jej
+  // svetovej trubice je presne tam, kde leží horizont v danom okamihu
+  visuals.blackHole.position.z = lz;
   visuals.render(time, wall);
 }
 
@@ -544,6 +607,8 @@ window.__bv = {
   get time() { return time; },
   get state() { return state; },
   get elapsed() { return elapsed; },
+  get starCount() { return starCount; },
+  get fieldGlow() { return fieldGlow; },
   seek(t) { elapsed = t; },
 };
 

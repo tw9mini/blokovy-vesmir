@@ -1,10 +1,18 @@
 // Blokový vesmír: svetové trubice (časová extrúzia), karty snímok, orezávacia
 // rovina s 2D rezom a PIP náhľad galaktickej roviny.
+//
+// MIERKA JE JEDNOTNÁ: trubica necháva KAŽDÉ teleso — hviezdy pomenovaných
+// sústáv, hviezdy poľa (stovky, zliaté do dvoch geometrií) aj ich planéty.
+// Čierna diera je v galaktickom strede statická, jej svetová čiara je preto
+// zvislá trubica priamo v osi bloku (vlastný shader: tmavý horizont + Fresnel
+// okraj, orezávaná tou istou rovinou ako ostatné trubice).
 
 import * as THREE from 'three';
 import { TWO, H, PANE, bodyPos, orbitPath } from './physics.js';
 
-const STEPS = 700;
+const STEPS = 700;        // rozlíšenie trubíc pomenovaných sústáv
+const F_STEPS = 320;      // trubice hviezd poľa
+const F_PSTEPS = 260;     // trubice planét poľa
 
 export function createBlock(scene) {
   const block = new THREE.Group();
@@ -34,23 +42,28 @@ export function createBlock(scene) {
   const overlay = new THREE.Group();
   sliceGroup.add(overlay);
 
-  const tubes = [], caps = [];
+  const tubes = [], caps = [], featuredCapBodies = [];
   let shared = [];
   let bodies = [];
   const pipPath = new Float32Array(96 * 3);
+
+  // Pole: zliaté trubice + zliaté uzávery, aby stovky telies neznamenali
+  // stovky draw callov.
+  let fieldMeshes = [], fieldCapMesh = null;
+  let fieldTubeList = [], fieldCapBases = [];
 
   function clearShared() { for (const o of shared) o.dispose(); shared = []; }
 
   // Svetová trubica = časová extrúzia priestorového kotúča. Poloha v čase t už
   // zahŕňa galaktický obeh, takže trubica sústavy je skrutka okolo čiernej diery.
-  function extrudedWorldTube(sample, radius, segments) {
-    const rows = STEPS + 1, cols = segments + 1;
+  function extrudedWorldTube(sample, radius, segments, steps = STEPS) {
+    const rows = steps + 1, cols = segments + 1;
     const position = new Float32Array(rows * cols * 3);
     const normal = new Float32Array(rows * cols * 3);
     const nx = new Float32Array(cols), ny = new Float32Array(cols);
     for (let a = 0; a < cols; a++) { const th = a / segments * TWO; nx[a] = Math.cos(th); ny[a] = Math.sin(th); }
     for (let s = 0; s < rows; s++) {
-      const c = sample(s / STEPS);
+      const c = sample(s / steps);
       for (let a = 0; a < cols; a++) {
         const o = (s * cols + a) * 3;
         position[o] = c.x + radius * nx[a];
@@ -60,9 +73,9 @@ export function createBlock(scene) {
         normal[o + 1] = ny[a];
       }
     }
-    const index = rows * cols > 65535 ? new Uint32Array(STEPS * segments * 6) : new Uint16Array(STEPS * segments * 6);
+    const index = rows * cols > 65535 ? new Uint32Array(steps * segments * 6) : new Uint16Array(steps * segments * 6);
     let k = 0;
-    for (let s = 0; s < STEPS; s++) for (let a = 0; a < segments; a++) {
+    for (let s = 0; s < steps; s++) for (let a = 0; a < segments; a++) {
       const i0 = s * cols + a, i1 = i0 + 1, j0 = (s + 1) * cols + a, j1 = j0 + 1;
       index[k++] = i0; index[k++] = i1; index[k++] = j0;
       index[k++] = i1; index[k++] = j1; index[k++] = j0;
@@ -74,13 +87,119 @@ export function createBlock(scene) {
     return geometry;
   }
 
+  // Zliatie trubíc viacerých telies do jednej geometrie s vertex colors.
+  function mergeFieldTubes(list, steps, segments, bright) {
+    const rows = steps + 1, cols = segments + 1;
+    const vPer = rows * cols;
+    const position = new Float32Array(list.length * vPer * 3);
+    const normal = new Float32Array(list.length * vPer * 3);
+    const color = new Float32Array(list.length * vPer * 3);
+    const index = new Uint32Array(list.length * steps * segments * 6);
+    const nx = new Float32Array(cols), ny = new Float32Array(cols);
+    for (let a = 0; a < cols; a++) { const th = a / segments * TWO; nx[a] = Math.cos(th); ny[a] = Math.sin(th); }
+    const col = new THREE.Color();
+    let vo = 0, io = 0;
+    for (const b of list) {
+      col.set(b.color).multiplyScalar(bright);
+      for (let s = 0; s < rows; s++) {
+        const u = s / steps;
+        const p = bodyPos(b, u);
+        const z = H * (u - 0.5);
+        for (let a = 0; a < cols; a++) {
+          const o = (vo + s * cols + a) * 3;
+          position[o] = p.x + b.r * nx[a];
+          position[o + 1] = p.y + b.r * ny[a];
+          position[o + 2] = z;
+          normal[o] = nx[a];
+          normal[o + 1] = ny[a];
+          color[o] = col.r; color[o + 1] = col.g; color[o + 2] = col.b;
+        }
+      }
+      const base = vo;
+      vo += vPer;
+      for (let s = 0; s < steps; s++) for (let a = 0; a < segments; a++) {
+        const i0 = base + s * cols + a, i1 = i0 + 1, j0 = base + (s + 1) * cols + a, j1 = j0 + 1;
+        index[io++] = i0; index[io++] = i1; index[io++] = j0;
+        index[io++] = i1; index[io++] = j1; index[io++] = j0;
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    return geometry;
+  }
+
+  // Uzávery poľa: jedna zliatá geometria kruhových kotúčov, ktorých sa pozícia
+  // prepočítava pri každom posune orezávacej roviny (rovnaký kruh ako v reze).
+  const CAP_SEG = 14;
+  const capUnit = new Float32Array((CAP_SEG + 1) * 3);
+  for (let i = 0; i <= CAP_SEG; i++) {
+    const th = i / CAP_SEG * TWO;
+    capUnit[i * 3] = Math.cos(th);
+    capUnit[i * 3 + 1] = Math.sin(th);
+  }
+  const capIndex = new Uint16Array(CAP_SEG * 3);
+  for (let i = 0; i < CAP_SEG; i++) { capIndex[i * 3] = 0; capIndex[i * 3 + 1] = i + 1; capIndex[i * 3 + 2] = i + 2; }
+
+  function buildFieldCaps(list) {
+    const position = new Float32Array(list.length * (CAP_SEG + 1) * 3);
+    const color = new Float32Array(list.length * (CAP_SEG + 1) * 3);
+    const index = new Uint32Array(list.length * CAP_SEG * 3);
+    const col = new THREE.Color();
+    fieldCapBases = [];
+    let vo = 0, io = 0;
+    for (const b of list) {
+      col.set(b.color).multiplyScalar(b.isStar ? 1.4 : 0.9);
+      for (let i = 0; i <= CAP_SEG; i++) {
+        const o = (vo + i) * 3;
+        color[o] = col.r; color[o + 1] = col.g; color[o + 2] = col.b;
+      }
+      for (let i = 0; i < CAP_SEG; i++) {
+        index[io++] = vo; index[io++] = vo + i + 1; index[io++] = vo + i + 2;
+      }
+      fieldCapBases.push({ base: vo, r: b.r });
+      vo += CAP_SEG + 1;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    return geometry;
+  }
+
+  function writeFieldCaps(t, z) {
+    if (!fieldCapMesh) return;
+    const pos = fieldCapMesh.geometry.attributes.position.array;
+    for (let i = 0; i < fieldTubeList.length; i++) {
+      const p = bodyPos(fieldTubeList[i], t);
+      const { base, r } = fieldCapBases[i];
+      for (let v = 0; v <= CAP_SEG; v++) {
+        const o = (base + v) * 3;
+        pos[o] = p.x + r * capUnit[v * 3];
+        pos[o + 1] = p.y + r * capUnit[v * 3 + 1];
+        pos[o + 2] = z + 0.002;
+      }
+    }
+    fieldCapMesh.geometry.attributes.position.needsUpdate = true;
+  }
+
   function buildTubes(list) {
     bodies = list;
     for (const mesh of [...tubes, ...caps]) { mesh.geometry.dispose(); mesh.material.dispose(); }
     tubes.length = 0; caps.length = 0;
+    for (const mesh of fieldMeshes) { mesh.geometry.dispose(); mesh.material.dispose(); }
+    fieldMeshes.length = 0;
+    if (fieldCapMesh) { fieldCapMesh.geometry.dispose(); fieldCapMesh.material.dispose(); fieldCapMesh = null; }
+    featuredCapBodies.length = 0;
     tubeGroup.clear();
-    for (let i = 0; i < bodies.length; i++) {
-      const b = bodies[i];
+
+    const featured = list.filter(b => !b.isField);
+    const fieldStars = list.filter(b => b.isField && b.isStar);
+    const fieldPlanets = list.filter(b => b.isField && !b.isStar);
+
+    for (const b of featured) {
       const geometry = extrudedWorldTube(t => {
         const p = bodyPos(b, t);
         return { x: p.x, y: p.y, z: H * (t - 0.5) };
@@ -106,10 +225,40 @@ export function createBlock(scene) {
       );
       tubeGroup.add(cap);
       caps.push(cap);
+      featuredCapBodies.push(b);
+    }
+
+    // Pole hviezd: dve zliaté trubice (hviezdy svietivejšie kvôli bloom) +
+    // zliaté uzávery. Miera žiary je v vertex colors, nie v emissive mape.
+    if (fieldStars.length) {
+      const m = new THREE.Mesh(
+        mergeFieldTubes(fieldStars, F_STEPS, 6, 1.6),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05, emissive: 0xff9a3c, emissiveIntensity: 0.14, clippingPlanes: [cutPlane] }),
+      );
+      m.frustumCulled = false;
+      tubeGroup.add(m); fieldMeshes.push(m);
+    }
+    if (fieldPlanets.length) {
+      const m = new THREE.Mesh(
+        mergeFieldTubes(fieldPlanets, F_PSTEPS, 5, 0.75),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08, clippingPlanes: [cutPlane] }),
+      );
+      m.frustumCulled = false;
+      tubeGroup.add(m); fieldMeshes.push(m);
+    }
+    fieldTubeList = [...fieldStars, ...fieldPlanets];
+    if (fieldTubeList.length) {
+      fieldCapMesh = new THREE.Mesh(
+        buildFieldCaps(fieldTubeList),
+        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      );
+      fieldCapMesh.frustumCulled = false;
+      tubeGroup.add(fieldCapMesh);
     }
   }
 
   // Karty: každý snímok je celý dvojrozmerný vesmír (galaktická rovina) v čase t.
+  // Karty zobrazujú iba pomenované telesá — pole by z nich urobilo kašu.
   function buildCards(list) {
     cards.clear();
     const paneGeo = new THREE.PlaneGeometry(PANE, PANE);
@@ -144,6 +293,49 @@ export function createBlock(scene) {
     clearShared();
   }
 
+  // ——— Čierna diera ako svetová čiara: zvislá trubica v osi bloku ———
+  // Statická v galaktickom strede → jej svetová čiara nie je skrutka, ale
+  // priamka. Shader orezáva nad rovinou rezu ručne (bez clippingPlanes).
+  const bhUniforms = { uCut: { value: 0 } };
+  const bhTube = new THREE.Mesh(
+    extrudedWorldTube(u => ({ x: 0, y: 0, z: H * (u - 0.5) }), 1.55, 24, 4),
+    new THREE.ShaderMaterial({
+      uniforms: bhUniforms,
+      vertexShader: `
+        varying float vZ;
+        varying vec3 vN, vV;
+        void main(){
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vZ = wp.z;
+          vN = normalize(normalMatrix * normal);
+          vec4 mv = viewMatrix * wp;
+          vV = normalize(-mv.xyz);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform float uCut;
+        varying float vZ;
+        varying vec3 vN, vV;
+        void main(){
+          if (vZ > uCut + 0.001) discard;
+          float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+          // zosilnenie k orezávacej rovine: vrchol stĺpa = diera v tomto okamihu
+          float near = smoothstep(uCut - 4.0, uCut, vZ);
+          vec3 col = vec3(0.012, 0.014, 0.022) + vec3(1.0, 0.42, 0.12) * (fr * 2.2 + near * 0.4);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    }),
+  );
+  bhTube.frustumCulled = false;
+  bhTube.visible = false;
+  tubeGroup.add(bhTube);
+  const bhCap = new THREE.Mesh(
+    new THREE.CircleGeometry(1.62, 48),
+    new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+  );
+  bhCap.visible = false;
+  tubeGroup.add(bhCap);
+
   // Orezávacia rovina: viditeľná zostáva geometria pod rezom; uzávery trubíc
   // ležia presne v rovine rezu (ten istý kruh ako v 2D reze a v PIP).
   function setRevealedTime(t) {
@@ -154,26 +346,44 @@ export function createBlock(scene) {
       tubes[i].visible = t > 0;
       const cap = caps[i];
       cap.visible = t > 0;
-      const p = bodyPos(bodies[i], t);
+      const p = bodyPos(featuredCapBodies[i], t);
       cap.position.set(p.x, p.y, z + 0.002);
     }
+    for (const m of fieldMeshes) m.visible = t > 0;
+    if (fieldCapMesh) {
+      fieldCapMesh.visible = t > 0;
+      writeFieldCaps(t, z);
+    }
+    bhTube.visible = t > 0;
+    bhCap.visible = t > 0;
+    bhCap.position.set(0, 0, z + 0.004);
+    bhUniforms.uCut.value = z;
     sliceGroup.position.z = z;
     return z;
   }
 
-  // PIP: 2D rez galaktickej roviny v čase t — čierna diera, galaktické dráhy,
-  // sústavy a ich planéty.
+  // PIP: 2D rez galaktickej roviny v čase t — čierna diera, body všetkých
+  // hviezd poľa, dráhy pomenovaných sústáv a ich planéty.
   function drawPip(ctx, list, t) {
-    const w = 620, c = w / 2, scale = 7.1;
+    const w = 620, c = w / 2, scale = 4.35;
     ctx.clearRect(0, 0, w, w);
     ctx.fillStyle = '#071323';
     ctx.fillRect(0, 0, w, w);
-    // galaktické dráhy sústavy
+    // hviezdy poľa ako bodky
+    for (const b of list) {
+      if (!b.isField || !b.isStar) continue;
+      const p = bodyPos(b, t);
+      ctx.beginPath();
+      ctx.arc(c + p.x * scale, c - p.y * scale, 1.5, 0, TWO);
+      ctx.fillStyle = '#' + b.color.toString(16).padStart(6, '0');
+      ctx.fill();
+    }
+    // galaktické dráhy pomenovaných sústáv
     ctx.strokeStyle = '#22405c';
     ctx.lineWidth = 1;
     const seen = new Set();
     for (const b of list) {
-      if (!b.isStar || seen.has(b.sys.gal.a)) continue;
+      if (!b.isStar || b.isField || seen.has(b.sys.gal.a)) continue;
       seen.add(b.sys.gal.a);
       ctx.beginPath();
       ctx.arc(c, c, b.sys.gal.a * scale, 0, TWO);
@@ -189,8 +399,9 @@ export function createBlock(scene) {
     ctx.beginPath();
     ctx.arc(c, c, 1.5 * scale, 0, TWO);
     ctx.fill();
-    // telesá
+    // telesá pomenovaných sústáv
     for (const b of list) {
+      if (b.isField) continue;
       const p = bodyPos(b, t);
       if (!b.isStar) {
         ctx.strokeStyle = 'rgba(101,227,250,0.35)';
@@ -206,7 +417,7 @@ export function createBlock(scene) {
         ctx.stroke();
       }
       ctx.beginPath();
-      ctx.arc(c + p.x * scale, c - p.y * scale, Math.max(1.4, b.r * scale * 0.8), 0, TWO);
+      ctx.arc(c + p.x * scale, c - p.y * scale, Math.max(1.6, b.r * scale * 0.8), 0, TWO);
       ctx.fillStyle = '#' + b.color.toString(16).padStart(6, '0');
       ctx.fill();
     }

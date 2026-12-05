@@ -14,8 +14,8 @@ export function createVisuals(stageEl) {
   scene.background = new THREE.Color(0x070b17);
   scene.fog = new THREE.FogExp2(0x070b17, 0.0032);
 
-  const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, 0.1, 900);
-  camera.position.set(0, -18, 78);
+  const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, 0.1, 2600);
+  camera.position.set(0, -22, 100);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setSize(innerWidth, innerHeight);
@@ -29,8 +29,9 @@ export function createVisuals(stageEl) {
   const orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.065;
-  orbit.minDistance = 5;
-  orbit.maxDistance = 320;
+  // Extremy zoomu: od kotúča planéty (0.8) po celú galaxiu s blokom (760).
+  orbit.minDistance = 0.8;
+  orbit.maxDistance = 760;
   orbit.enabled = false;
 
   scene.add(new THREE.AmbientLight(0xbfd4ff, 0.55));
@@ -41,7 +42,7 @@ export function createVisuals(stageEl) {
   // Post-processing: bloom dá žiaru akrečnému disku, fotónovému prstencu a hviezdam.
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.4, 0.35);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.4, 0.35);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
   let useBloom = true;
@@ -107,7 +108,9 @@ export function createVisuals(stageEl) {
   scene.add(blackHole);
 
   // ——— Galaktické častice: diferenčný obeh priamo vo vertex shaderi ———
-  const GN = 9000;
+  // Plyn, nie hviezdy: hviezdy má pole s trubicami (physics.makeFieldStars),
+  // takže prach je len slabá modrá hmla pre atmosféru.
+  const GN = 5200;
   const gPos = new Float32Array(GN * 3); // placeholder, pozícia sa počíta v shaderi
   const gR = new Float32Array(GN), gTh = new Float32Array(GN), gZ = new Float32Array(GN);
   const gCol = new Float32Array(GN * 3), gSize = new Float32Array(GN);
@@ -115,18 +118,18 @@ export function createVisuals(stageEl) {
   const warm = new THREE.Color(0xffd9a0), cool = new THREE.Color(0x9ec2ff);
   const tmp = new THREE.Color();
   for (let i = 0; i < GN; i++) {
-    const r = 3.2 + Math.pow(Math.random(), 0.72) * 36.8;
+    const r = 3.2 + Math.pow(Math.random(), 0.72) * 60.8;
     let th;
     if (Math.random() < 0.72) {
       const arm = (Math.random() * 3) | 0;
-      th = arm * TWO / 3 + 2.2 * Math.log(r / 3.2) + gauss() * (0.5 + r * 0.022);
+      th = arm * TWO / 3 + 2.2 * Math.log(r / 3.2) + gauss() * (0.5 + r * 0.014);
     } else {
       th = Math.random() * TWO;
     }
-    gR[i] = r; gTh[i] = th; gZ[i] = gauss() * 0.9 * (1 + r * 0.03);
-    tmp.copy(warm).lerp(cool, Math.min(1, r / 34) * (0.55 + Math.random() * 0.45));
+    gR[i] = r; gTh[i] = th; gZ[i] = gauss() * 0.9 * (1 + r * 0.02);
+    tmp.copy(warm).lerp(cool, Math.min(1, r / 50) * (0.7 + Math.random() * 0.3));
     gCol[i * 3] = tmp.r; gCol[i * 3 + 1] = tmp.g; gCol[i * 3 + 2] = tmp.b;
-    gSize[i] = 0.7 + Math.random() * 1.6;
+    gSize[i] = 0.5 + Math.random() * 1.0;
   }
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3));
@@ -155,8 +158,8 @@ export function createVisuals(stageEl) {
         gl_Position = projectionMatrix * mv;
         vCol = aCol;
         // jadro nesytiť: slabšia priepustnosť blízko čiernej diery
-        vA = (0.25 + 0.75 * smoothstep(3.0, 7.0, aR)) * (1.0 - smoothstep(30.0, 40.0, aR))
-           * (0.15 + 0.85 * smoothstep(3.2, 10.0, aR)) * 0.6;
+        vA = (0.25 + 0.75 * smoothstep(3.0, 7.0, aR)) * (1.0 - smoothstep(48.0, 64.0, aR))
+           * (0.15 + 0.85 * smoothstep(3.2, 10.0, aR)) * 0.22;
       }`,
     fragmentShader: `
       varying vec3 vCol;
@@ -174,7 +177,7 @@ export function createVisuals(stageEl) {
   const SN = 2600;
   const sp = new Float32Array(SN * 3);
   for (let i = 0; i < SN; i++) {
-    const r = 260 + Math.random() * 160;
+    const r = 900 + Math.random() * 500;
     const u = Math.random() * TWO, v = Math.acos(2 * Math.random() - 1);
     sp[i * 3] = r * Math.sin(v) * Math.cos(u);
     sp[i * 3 + 1] = r * Math.sin(v) * Math.sin(u);
@@ -237,6 +240,10 @@ export function createVisuals(stageEl) {
     diskUniforms.uWall.value = wall;
     diskUniforms.uCamPhi.value = Math.atan2(camera.position.y, camera.position.x);
     halo.quaternion.copy(camera.quaternion);
+    // Hmla prispôsobená vzdialenosti: pri zomknutí na planétu hustá, pri
+    // monumentálnom záberi na celú galaxiu tak riedka, že nič nezahmlí.
+    const d = camera.position.distanceTo(orbit.target);
+    scene.fog.density = 0.0032 * THREE.MathUtils.clamp(150 / Math.max(d, 1), 0.16, 1);
     if (useBloom) composer.render();
     else renderer.render(scene, camera);
   }
@@ -248,5 +255,5 @@ export function createVisuals(stageEl) {
     composer.setSize(innerWidth, innerHeight);
   }
 
-  return { scene, camera, renderer, orbit, render, resize, setBloom, makeGlowSprite, makeLabelSprite, bloomPass };
+  return { scene, camera, renderer, orbit, render, resize, setBloom, makeGlowSprite, makeLabelSprite, makeGlowTexture, bloomPass, blackHole };
 }

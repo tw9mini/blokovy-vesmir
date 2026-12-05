@@ -9,20 +9,29 @@ Keď sa pohyb v dvoch rozmeroch zmení na statickú geometriu v troch.
 Jednostránkový Three.js experiment, ktorý krok za krokom ukazuje, ako z
 dvojrozmerného sveta pohybujúceho sa v čase vznikne blokový vesmír
 (block universe) — štvorrozmerná „kocka“, v ktorej je celá história
-naraz prítomná ako geometria. Dvojrozmerný svet je tentoraz **galaktická
-rovina**: v jej strede leží čierna diera a okolo nej krúžia hviezdne
-sústavy, takže aj ich svetové čiary sú zakrivené do skrutiek.
+naraz prítomná ako geometria. Dvojrozmerný svet je tentoraz **galaxia**:
+v jej strede leží čierna diera a okolo nej krúži **pole hviezd**
+(prednastavených 220, slider 60–400), každá hviezda so svojimi planétami.
+**Mierka je jednotná** — rovnaké mapovanie AU → stránková polosi platí pre
+všetky sústavy od jadra po okraj galaxie, takže pomenované sústavy aj pole
+hviezd tvoria jeden celok.
+
+Trubicu v čase necháva **každé** teleso: hviezdy poľa aj pomenovaných sústáv,
+ich planéty a rovnako aj čierna diera — tá je v strede statická, takže jej
+svetová čiara nie je skrutka, ale **zvislý stĺp priamo v osi bloku**
+(vlastný shader: tmavý horizont + Fresnelov okraj, orezávaný tou istou
+rovinou ako ostatné trubice).
 
 ## Ako to funguje
 
 Úvod má šesť kapitol (72 s, dá sa preskočiť):
 
 1. **01 / 06 — Galaktická rovina** — celý vesmír v dvoch rozmeroch: čierna
-   diera v strede, hviezdne sústavy na obežných dráhach okolo nej.
+   diera v strede, pole hviezd na obežných dráhach okolo nej.
 2. **02 / 06 — Zastavený okamih** — jedna ohraničená „karta“ = celý vesmír v jednom čase.
 3. **03 / 06 — Skladanie snímok** — karty sa skládajú na seba ako balíček.
 4. **04 / 06 — Spojitý časopriestor** — nekonečne veľa snímok dá súvislé
-   svetové trubice; trubice sústavy sú skrutky okolo čiernej diery.
+   svetové trubice; každá hviezda je skrutka okolo čiernej diery a jej stĺpa.
 5. **05 / 06 — Blokový vesmír** — celá história je jeden statický geometrický blok.
 6. **06 / 06 — Zakrivené svetové čiary** — ponor k Slnku: aj jeho svetová
    čiara je zakrivená, galaxia je jedna špirála v čase.
@@ -31,10 +40,14 @@ Po úvode sa spustí interaktívny režim:
 
 - slider **Časový okamih** odhaľuje históriu po zvolený čas (orezávacia rovina)
 - **PIP** vpravo dole ukazuje zodpovedajúci 2D rez galaktickej roviny
+- slider **Hviezdy** (60–400) mení hustotu poľa hviezd; pole je deterministické
+  (rovnaký index = rovnaká hviezda), takže sa pri posuve nepremiešava
 - slider **Rýchlosť času** mení tempo simulácie (0.25×–6×)
 - prepínače **Dráhy / Stopy / Menovky / Galaxia / Žiara**
-- preset kamery **Galaxia / Sústava** a režim **Sledovať** (konkrétna sústava)
-- myš otáča scénu, koliesko približuje, dvojklik vycentruje
+- preset kamery **Galaxia / Sústava** a režim **Sledovať** (sústava alebo jadro)
+- myš otáča scénu, koliesko približuje, dvojklik vycentruje; extremy zoomu
+  0.8–760 jednotiek — od kotúča planéty po celú galaxiu s blokom, hmla sa
+  prispôsobuje vzdialenosti, aby diaľkový záber nezahmlieval
 
 ## Fyzika
 
@@ -88,6 +101,9 @@ Pre E2E/ladiace skripty exponuje stránka hook `window.__bv`
   prepínač **Žiara** vypne bloom priamo na renderer
 - svetové trubice sú orezané jednou vodorovnou rovinou (`clippingPlanes`),
   takže odhaľovanie času je skutočný orez geometrie, nie animácia
-- galaxia: 9 000 častíc s diferenčným obehom vo vertex shaderi, aditívne
-  blendovanie; spirálne ramená cez logaritmickú špirálu
+- trubice poľa (stovky telies) sú zliaté do dvoch geometrií s vertex colors
+  a jedného zliatého uzáveru — monumentálne pole bez stoviek draw callov;
+  žiara hviezd je v jasnosti vertex colors, nie v samostatných sprite-och
+- plyn galaxie: 5 200 častíc s diferenčným obehom vo vertex shaderi;
+  spirálne ramená cez logaritmickú špirálu (rovnaká krivka ako hviezdy)
 - `window.__bv` ladiaci hook (viac vyššie)
