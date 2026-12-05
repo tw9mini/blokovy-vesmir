@@ -9,35 +9,85 @@ Keď sa pohyb v dvoch rozmeroch zmení na statickú geometriu v troch.
 Jednostránkový Three.js experiment, ktorý krok za krokom ukazuje, ako z
 dvojrozmerného sveta pohybujúceho sa v čase vznikne blokový vesmír
 (block universe) — štvorrozmerná „kocka“, v ktorej je celá história
-naraz prítomná ako geometria.
+naraz prítomná ako geometria. Dvojrozmerný svet je tentoraz **galaktická
+rovina**: v jej strede leží čierna diera a okolo nej krúžia hviezdne
+sústavy, takže aj ich svetové čiary sú zakrivené do skrutiek.
 
 ## Ako to funguje
 
-1. **01 / 05 — Dvojrozmerný svet** — Slnko a dve planéty sa pohybujú v rovine.
-2. **02 / 05 — Zastavený okamih** — jedna ohraničená „karta“ = celý vesmír v jednom čase.
-3. **03 / 05 — Skladanie snímok** — karty sa skládajú na seba ako balíček.
-4. **04 / 05 — Spojitý časopriestor** — nekonečne veľa snímok dá súvislé svetové trubice.
-5. **05 / 05 — Blokový vesmír** — celá história je jeden statický geometrický blok.
+Úvod má šesť kapitol (72 s, dá sa preskočiť):
 
-Po úvode (62 s, dá sa preskočiť) sa spustí interaktívny režim:
+1. **01 / 06 — Galaktická rovina** — celý vesmír v dvoch rozmeroch: čierna
+   diera v strede, hviezdne sústavy na obežných dráhach okolo nej.
+2. **02 / 06 — Zastavený okamih** — jedna ohraničená „karta“ = celý vesmír v jednom čase.
+3. **03 / 06 — Skladanie snímok** — karty sa skládajú na seba ako balíček.
+4. **04 / 06 — Spojitý časopriestor** — nekonečne veľa snímok dá súvislé
+   svetové trubice; trubice sústavy sú skrutky okolo čiernej diery.
+5. **05 / 06 — Blokový vesmír** — celá história je jeden statický geometrický blok.
+6. **06 / 06 — Zakrivené svetové čiary** — ponor k Slnku: aj jeho svetová
+   čiara je zakrivená, galaxia je jedna špirála v čase.
+
+Po úvode sa spustí interaktívny režim:
 
 - slider **Časový okamih** odhaľuje históriu po zvolený čas (orezávacia rovina)
-- **PIP** vpravo dole ukazuje zodpovedajúci 2D rez časopriestorom
+- **PIP** vpravo dole ukazuje zodpovedajúci 2D rez galaktickej roviny
+- slider **Rýchlosť času** mení tempo simulácie (0.25×–6×)
+- prepínače **Dráhy / Stopy / Menovky / Galaxia / Žiara**
+- preset kamery **Galaxia / Sústava** a režim **Sledovať** (konkrétna sústava)
 - myš otáča scénu, koliesko približuje, dvojklik vycentruje
+
+## Fyzika
+
+Poloha každého telesa je analytickou funkciou času — žiadne integrovanie
+stavu, takže uzávery svetových trubíc presne sedia v rovine rezu.
+
+- **Vnútri hviezdnej sústavy:** Keplerova elipsa s reálnou excentricitou
+  planét (Merkúr 0.206, Mars 0.093, …) a periodom z tretieho Keplerovho
+  zákona `T = a^1.5`. Keplerova rovnica `M = E − e·sin E` sa rieši Newtonovou
+  iteráciou; hviezda leží v ohnisku elipsy, nie v jej strede.
+- **Galaktická škála:** plochá rotačná krivka (obehová rýchlosť ≈ konštantná
+  s polomerom), teda uhlová rýchlosť klesá s r — sústavy sa za slider časom
+  navzájom šmýkajú a tvoria špirálový vzor. Galaktické častice sa točia tou
+  istou krivkou priamo vo vertex shaderi.
+- **Časové osi:** slider [0,1] = 3 simulované roky vnútri sústavy; galaktický
+  obeh je na tú istos os zkomprimovaný, aby bol šmyk viditeľný.
+- **Čierna diera:** horizont (čierna guľa), fotónový prstenec, billboardový
+  „halo“ prstenec a akrečný disk ve shaderu — swirl s radiálne rastúcou
+  rýchlosťou, teplotný gradient a dopplerovský beam na strane, ktorá sa k
+  kamere blíž.
+
+## Štruktúra
+
+Bez buildu a bundlera — čisté ES moduly obslúžené cez HTTP:
+
+```
+index.html      DOM, CSS, import map, bootstrap
+js/i18n.js      SK/EN texty (kapitoly, ovládanie, mená telies)
+js/physics.js   Keplerov solves, galaktické dráhy, polohy telies
+js/visuals.js   renderer, kamera, bloom, galaxia, čierna diera, hviezdy
+js/block.js     svetové trubice, karty, orezávacia rovina, PIP
+js/main.js      stavový automat, choreografia úvodu, HUD, slučka
+```
 
 ## Spustenie lokálne
 
-Stránka je čisté statické HTML — stačí ju obslúžiť cez HTTP (kvôli
-ES modulom a import mapám), nie cez `file://`:
+Stránka potrebuje HTTP (kvôli ES modulom a import mapám), nie `file://`:
 
 ```sh
 python3 -m http.server 8000
 # -> http://localhost:8000/
 ```
 
+Pre E2E/ladiace skripty exponuje stránka hook `window.__bv`
+(scéna, kamera, stav, `seek(t)` na preskok úvodu).
+
 ## Technika
 
-- `index.html` — jediná aplikácia, bez buildu, bez bundleru
-- [three.js 0.164.1](https://threejs.org/) cez CDN import map (žiadne `node_modules`)
+- three.js 0.164.1 cez CDN import map (žiadne `node_modules`)
+- post-processing: `UnrealBloomPass` + `OutputPass` s ACES tone mapping;
+  prepínač **Žiara** vypne bloom priamo na renderer
 - svetové trubice sú orezané jednou vodorovnou rovinou (`clippingPlanes`),
   takže odhaľovanie času je skutočný orez geometrie, nie animácia
+- galaxia: 9 000 častíc s diferenčným obehom vo vertex shaderi, aditívne
+  blendovanie; spirálne ramená cez logaritmickú špirálu
+- `window.__bv` ladiaci hook (viac vyššie)

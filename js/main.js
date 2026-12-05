@@ -1,0 +1,552 @@
+// Orkestrátor: stavový automat úvod/explore, choreografia kamery po kapitolách,
+// HUD ovládanie, jazyk, prestavba sveta a slučka.
+
+import * as THREE from 'three';
+import { I18N } from './i18n.js';
+import { createVisuals } from './visuals.js';
+import { createBlock } from './block.js';
+import { makeBodies, setBodies, bodyPos, orbitPath, SPAN_YEARS, TWO } from './physics.js';
+
+const $ = id => document.getElementById(id);
+const pipCtx = $('pipCanvas').getContext('2d');
+function renderPip() {
+  block.drawPip(pipCtx, bodies, time);
+  $('pipTime').textContent = 't = ' + time.toFixed(3);
+}
+const store = {
+  get() { try { return localStorage.getItem('blokLang'); } catch { return null; } },
+  set(v) { try { localStorage.setItem('blokLang', v); } catch { /* súkromný režim */ } },
+};
+let lang = store.get() === 'en' ? 'en' : 'sk';
+const L = () => I18N[lang];
+
+const visuals = createVisuals($('stage'));
+const { scene, camera, renderer, orbit } = visuals;
+const block = createBlock(scene);
+
+const flat = new THREE.Group();
+scene.add(flat);
+
+// ——— stav ———
+let planetCount = 4;
+let bodies = [];
+let state = 'intro';
+let paused = false, playing = false;
+let elapsed = 0, previous = performance.now();
+let time = 0, timeScale = 1;
+let followIdx = null;
+const toggles = { orbits: true, trails: true, labels: false, galaxy: true, bloom: true };
+const DURATION = 72;
+const CHAPTERS = [[0, 10], [10, 20], [20, 38], [38, 50], [50, 60], [60, 72]];
+
+// ——— svetlá hviezd (sledujú polohu sústavy v orezávacej rovine) ———
+const starLights = [];
+
+// ——— 2D vrstva (disks, dráhy, stopy, menovky) ———
+let entities = null;
+
+function smooth(a, b, x) {
+  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function buildEntities(list) {
+  if (entities) {
+    for (const o of entities.all) o.parent && o.parent.remove(o);
+    for (const o of entities.disposables) o.dispose();
+  }
+  const disposables = [];
+  const all = [];
+  const rings = [], trails = [], disks = [], labels = [], glows = [];
+  const ringGeo = new Float32Array(96 * 3);
+  for (const b of list) {
+    if (b.isStar) {
+      const galGeo = new THREE.BufferGeometry();
+      const pts = new Float32Array(128 * 3);
+      for (let i = 0; i < 128; i++) {
+        const a = i / 128 * TWO;
+        pts[i * 3] = b.sys.gal.a * Math.cos(a);
+        pts[i * 3 + 1] = b.sys.gal.a * Math.sin(a);
+        pts[i * 3 + 2] = 0;
+      }
+      galGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+      const line = new THREE.LineLoop(galGeo, new THREE.LineBasicMaterial({ color: 0x2c4a68, transparent: true, opacity: 0.5 }));
+      disposables.push(galGeo, line.material);
+      flat.add(line); all.push(line);
+      const glow = visuals.makeGlowSprite(b.sys.glow, b.r * 3.5);
+      flat.add(glow); all.push(glow); glows.push({ sprite: glow, body: b, base: b.r * 3.5 });
+      continue;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(96 * 3), 3));
+    const line = new THREE.LineLoop(geo, new THREE.LineBasicMaterial({ color: 0x45617b, transparent: true, opacity: 0.42 }));
+    disposables.push(geo, line.material);
+    flat.add(line); all.push(line);
+    rings.push({ line, body: b });
+
+    const tGeo = new THREE.BufferGeometry();
+    tGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(41 * 3), 3));
+    const tLine = new THREE.Line(tGeo, new THREE.LineBasicMaterial({
+      color: b.color, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    disposables.push(tGeo, tLine.material);
+    flat.add(tLine); all.push(tLine);
+    trails.push({ line: tLine, body: b });
+  }
+  for (const b of list) {
+    const geo = new THREE.CircleGeometry(b.r, 32);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: b.color, side: THREE.DoubleSide }));
+    disposables.push(geo, m.material);
+    flat.add(m); all.push(m);
+    disks.push({ mesh: m, body: b });
+    if (b.ring) {
+      const rg = new THREE.RingGeometry(b.r * 1.5, b.r * 2.3, 48);
+      const rm = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xd8c9a0, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+      rm.rotation.x = 1.05;
+      m.add(rm);
+      disposables.push(rg, rm.material);
+    }
+    const lab = visuals.makeLabelSprite(L().bodies[b.key] || b.key, b.color);
+    flat.add(lab); all.push(lab);
+    labels.push({ sprite: lab, body: b });
+  }
+  entities = { rings, trails, disks, labels, glows, all, disposables };
+  applyToggles();
+}
+
+function applyToggles() {
+  if (!entities) return;
+  for (const r of entities.rings) r.line.visible = toggles.orbits;
+  for (const t of entities.trails) t.line.visible = toggles.trails;
+  for (const l of entities.labels) l.sprite.visible = toggles.labels;
+  $('tgGalaxy').classList.toggle('active', toggles.galaxy);
+  visuals.setBloom(toggles.bloom);
+  $('tgBloom').classList.toggle('active', toggles.bloom);
+}
+
+let sliceHost = flat;
+function mountSlice(host) {
+  if (!entities) return;
+  sliceHost = host;
+  for (const r of entities.rings) host.add(r.line);
+  for (const t of entities.trails) host.add(t.line);
+  for (const d of entities.disks) host.add(d.mesh);
+  for (const l of entities.labels) host.add(l.sprite);
+  for (const g of entities.glows) host.add(g.sprite);
+}
+
+function unmountSlice() {
+  if (!entities) return;
+  sliceHost = flat;
+  for (const r of entities.rings) flat.add(r.line);
+  for (const t of entities.trails) flat.add(t.line);
+  for (const d of entities.disks) flat.add(d.mesh);
+  for (const l of entities.labels) flat.add(l.sprite);
+  for (const g of entities.glows) flat.add(g.sprite);
+}
+
+// Polohy 2D vrstvy v čase t: dráhy ako elipsy s hviezdou v ohnisku, stopy
+// ako analytická špirála posledných Δt, menovky nad telesami.
+function updateSliceEntities(t) {
+  if (!entities) return;
+  const arr = new Float32Array(96 * 3);
+  for (const r of entities.rings) {
+    orbitPath(r.body, t, arr);
+    r.line.geometry.attributes.position.array.set(arr);
+    r.line.geometry.attributes.position.needsUpdate = true;
+  }
+  for (const tr of entities.trails) {
+    const pos = tr.line.geometry.attributes.position.array;
+    for (let k = 0; k < 41; k++) {
+      const p = bodyPos(tr.body, t - k * 0.0009);
+      pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = 0;
+    }
+    tr.line.geometry.attributes.position.needsUpdate = true;
+  }
+  for (const d of entities.disks) {
+    const p = bodyPos(d.body, t);
+    d.mesh.position.set(p.x, p.y, 0);
+  }
+  for (const l of entities.labels) {
+    const p = bodyPos(l.body, t);
+    l.sprite.position.set(p.x, p.y + l.body.r + 0.55, 0.1);
+  }
+  for (const g of entities.glows) {
+    const p = bodyPos(g.body, t);
+    g.sprite.position.set(p.x, p.y, 0.05);
+    // pri priblížení obmedziť veľkosť sprite, aby nezaplňoval celý záber
+    const d = camera.position.distanceTo(g.sprite.position);
+    g.sprite.scale.setScalar(Math.min(g.base, d * 0.14));
+  }
+}
+
+function rebuild() {
+  bodies = makeBodies(planetCount);
+  setBodies(bodies);
+  buildEntities(bodies);
+  block.buildTubes(bodies);
+  block.clearCards();
+  block.buildCards(bodies);
+  for (const l of starLights) { l.light.parent && l.light.parent.remove(l.light); }
+  starLights.length = 0;
+  for (const b of bodies) {
+    if (!b.isStar) continue;
+    const light = new THREE.PointLight(b.sys.glow, 500, 120, 2);
+    scene.add(light);
+    starLights.push({ light, body: b });
+  }
+  buildLegend();
+  buildFollowOptions();
+  if (state === 'explore') {
+    mountSlice(block.overlay);
+    renderPip();
+  }
+  updateSliceEntities(time);
+}
+
+function buildLegend() {
+  const rows = [];
+  rows.push(`<span><i class="dot" style="background:#000;box-shadow:0 0 6px #ff9a3c"></i>${L().bodies.bh}</span>`);
+  for (const b of bodies) {
+    if (b.key === 'moon') continue;
+    if (!b.isStar && b.sys.key !== 'sun') continue;
+    rows.push(`<span><i class="dot" style="background:#${b.color.toString(16).padStart(6, '0')}"></i>${L().bodies[b.key] || b.key}</span>`);
+  }
+  $('legend').innerHTML = rows.join('');
+}
+
+function buildFollowOptions() {
+  const sel = $('follow');
+  sel.innerHTML = '';
+  const opt = document.createElement('option');
+  opt.value = '';
+  opt.textContent = L().followFree;
+  sel.appendChild(opt);
+  for (const b of bodies) {
+    if (!b.isStar) continue;
+    const o = document.createElement('option');
+    o.value = String(bodies.indexOf(b));
+    o.textContent = L().bodies[b.key] || b.key;
+    sel.appendChild(o);
+  }
+  sel.value = followIdx === null ? '' : String(followIdx);
+}
+
+// ——— jazyk ———
+function syncControls() {
+  const l = L();
+  if (state === 'explore') {
+    $('play').textContent = l.playStartIntro;
+    $('status').textContent = l.statusExplore;
+  } else {
+    $('play').textContent = paused ? l.playResume : l.playPause;
+    $('status').textContent = l.statusIntro;
+  }
+  $('replay').textContent = l.replay;
+  $('three').textContent = l.wholeBlock;
+  $('auto').textContent = playing ? l.autoStop : l.autoPlay;
+  $('timeLabel').textContent = l.timeLabel;
+  $('planetsLabel').textContent = l.planetsLabel;
+  $('scaleLabel').textContent = l.scaleLabel;
+  $('tgOrbits').textContent = l.orbits;
+  $('tgTrails').textContent = l.trails;
+  $('tgLabels').textContent = l.labels;
+  $('tgGalaxy').textContent = l.galaxy;
+  $('tgBloom').textContent = l.bloom;
+  $('camGalaxyBtn').textContent = l.camGalaxy;
+  $('camSystemBtn').textContent = l.camSystem;
+  $('followLabel').textContent = l.followLabel;
+  $('pipTitle').textContent = l.pipTitle;
+  $('timeValue').textContent = fmtTime(time);
+}
+function fmtTime(t) {
+  return 't = ' + t.toFixed(3) + ' · ' + (t * SPAN_YEARS).toFixed(2) + ' ' + L().years;
+}
+
+function applyLang() {
+  const l = L();
+  document.title = l.title;
+  document.documentElement.lang = lang;
+  $('eyebrow').textContent = l.eyebrow;
+  $('mainTitle').textContent = l.h1;
+  $('subtitle').textContent = l.sub;
+  $('hint').innerHTML = l.hint;
+  $('skip').textContent = l.skip;
+  $('langSk').classList.toggle('active', lang === 'sk');
+  $('langEn').classList.toggle('active', lang === 'en');
+  if (state === 'intro') {
+    const ci = Math.max(0, CHAPTERS.findIndex(c => elapsed >= c[0] && elapsed < c[1]));
+    const ch = l.chapters[ci < 0 ? 0 : ci];
+    $('chapterLabel').textContent = ch.label;
+    $('chapterText').textContent = ch.text;
+  } else {
+    $('chapterLabel').textContent = l.exploreLabel;
+    $('chapterText').textContent = l.exploreText;
+  }
+  if (entities) {
+    for (let i = 0; i < entities.labels.length; i++) {
+      const l2 = entities.labels[i];
+      const old = l2.sprite;
+      const fresh = visuals.makeLabelSprite(L().bodies[l2.body.key] || l2.body.key, l2.body.color);
+      const host = old.parent || sliceHost;
+      host.remove(old);
+      old.material.map.dispose();
+      old.material.dispose();
+      host.add(fresh);
+      entities.all[entities.all.indexOf(old)] = fresh;
+      l2.sprite = fresh;
+    }
+  }
+  buildLegend();
+  buildFollowOptions();
+  syncControls();
+}
+
+// ——— úvod / explore ———
+function showExploration() {
+  state = 'explore';
+  elapsed = DURATION;
+  paused = false; playing = false;
+  orbit.enabled = true;
+  orbit.target.set(0, 0, 0);
+  $('chapterLabel').textContent = L().exploreLabel;
+  $('chapterText').textContent = L().exploreText;
+  $('skip').style.display = 'none';
+  tweenCamera(new THREE.Vector3(0, -30, 84), new THREE.Vector3(0, 0, 0), 1.6);
+  for (const id of ['three', 'time', 'auto', 'planets', 'scale']) $(id).disabled = false;
+  $('pip').style.display = 'block';
+  time = 0.5;
+  $('time').value = 500;
+  flat.visible = false;
+  block.cards.visible = false;
+  block.tubeGroup.visible = true;
+  block.sliceGroup.visible = true;
+  mountSlice(block.overlay);
+  block.setRevealedTime(time);
+  updateSliceEntities(time);
+  renderPip();
+  syncControls();
+}
+
+function restart() {
+  state = 'intro';
+  elapsed = 0;
+  paused = false; playing = false;
+  followIdx = null;
+  $('follow').value = '';
+  orbit.enabled = false;
+  orbit.target.set(0, 0, 0);
+  camera.position.set(0, -18, 78);
+  camera.lookAt(0, 0, 0);
+  $('skip').style.display = 'block';
+  $('pip').style.display = 'none';
+  for (const id of ['three', 'time', 'auto', 'planets', 'scale']) $(id).disabled = true;
+  flat.visible = true;
+  block.sliceGroup.visible = false;
+  unmountSlice();
+  syncControls();
+}
+
+$('skip').onclick = showExploration;
+$('replay').onclick = restart;
+$('play').onclick = () => {
+  if (state === 'explore') { restart(); return; }
+  paused = !paused;
+  syncControls();
+};
+$('three').onclick = () => {
+  if (state !== 'explore') return;
+  time = 1;
+  $('time').value = 1000;
+  block.setRevealedTime(time);
+  updateSliceEntities(time);
+  renderPip();
+  $('timeValue').textContent = fmtTime(time);
+};
+$('time').oninput = e => {
+  time = +e.target.value / 1000;
+  block.setRevealedTime(time);
+  updateSliceEntities(time);
+  renderPip();
+  $('timeValue').textContent = fmtTime(time);
+};
+$('auto').onclick = () => { playing = !playing; syncControls(); };
+$('planets').oninput = e => { $('planetCount').textContent = e.target.value; };
+$('planets').onchange = e => { planetCount = +e.target.value; rebuild(); };
+$('scale').oninput = e => {
+  timeScale = 0.25 * Math.pow(24, +e.target.value / 100);
+  $('scaleValue').textContent = '×' + timeScale.toFixed(1);
+};
+for (const [id, key] of [['tgOrbits', 'orbits'], ['tgTrails', 'trails'], ['tgLabels', 'labels'], ['tgGalaxy', 'galaxy'], ['tgBloom', 'bloom']]) {
+  $(id).onclick = () => {
+    toggles[key] = !toggles[key];
+    if (key === 'galaxy') scene.traverse(o => { if (o.isPoints && o.geometry.attributes.aR) o.visible = toggles.galaxy; });
+    applyToggles();
+    $(id).classList.toggle('active', toggles[key]);
+  };
+}
+$('camGalaxyBtn').onclick = () => {
+  followIdx = null;
+  $('follow').value = '';
+  tweenCamera(new THREE.Vector3(0, -30, 84), new THREE.Vector3(0, 0, 0));
+};
+$('camSystemBtn').onclick = () => {
+  camTween = null;
+  followIdx = bodies.findIndex(b => b.isStar && b.sys.key === 'sun');
+  $('follow').value = String(followIdx);
+};
+$('follow').onchange = e => {
+  followIdx = e.target.value === '' ? null : +e.target.value;
+};
+$('langSk').onclick = () => { if (lang !== 'sk') { lang = 'sk'; store.set('sk'); applyLang(); } };
+$('langEn').onclick = () => { if (lang !== 'en') { lang = 'en'; store.set('en'); applyLang(); } };
+renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -30, 84), new THREE.Vector3(0, 0, 0));
+
+const followTarget = new THREE.Vector3();
+const followDelta = new THREE.Vector3();
+let camTween = null;
+function tweenCamera(toPos, toTarget, dur = 1.2) {
+  camTween = { fromPos: camera.position.clone(), toPos, fromTarget: orbit.target.clone(), toTarget, t: 0, dur };
+}
+
+// ——— choreografia úvodu ———
+const camPos = new THREE.Vector3();
+function introFrame(el) {
+  const ci = Math.max(0, CHAPTERS.findIndex(c => el >= c[0] && el < c[1]));
+  const ch = L().chapters[ci];
+  $('chapterLabel').textContent = ch.label;
+  $('chapterText').textContent = ch.text;
+  $('progress').style.width = (el / DURATION * 100) + '%';
+
+  let revealed;
+  if (ci === 0) time = 0.12 * smooth(0, 10, el);
+  else if (ci === 1 || ci === 2) time = 0.12;
+  else if (ci === 3) { revealed = smooth(38, 46, el) * 0.9; time = revealed; }
+  else if (ci === 4) { revealed = 0.9 + 0.1 * smooth(50, 56, el); time = revealed; }
+  else { revealed = 1; time = 1; }
+  if (ci < 3) revealed = 0.12;
+
+  flat.visible = el < 12;
+  block.cards.visible = el >= 20 && el < 38;
+  block.tubeGroup.visible = el >= 38;
+  block.sliceGroup.visible = el >= 10;
+  if (block.cards.visible) {
+    const n = Math.max(1, Math.floor(1 + (el - 20) / 18 * 35));
+    block.cards.children.forEach((c, i) => { c.visible = i < n; });
+  }
+  block.setRevealedTime(revealed);
+  updateSliceEntities(time);
+  $('timeValue').textContent = fmtTime(time);
+
+  // kamera
+  if (ci === 0) {
+    camPos.set(Math.sin(el * 0.05) * 10, -18, 78);
+    camera.position.copy(camPos);
+    orbit.target.set(0, 0, 0);
+  } else if (ci === 1) {
+    const k = smooth(10, 20, el);
+    camPos.set(0, -18 - 16 * k, 78 - 20 * k);
+    camera.position.copy(camPos);
+    orbit.target.set(0, 0, 0);
+  } else if (ci === 2) {
+    const a = smooth(20, 38, el) * 0.9;
+    camPos.set(Math.sin(a) * 52, -Math.cos(a) * 52, 44 + 6 * a);
+    camera.position.copy(camPos);
+    orbit.target.set(0, 0, 0);
+  } else if (ci === 3) {
+    const a = 0.9, k = smooth(38, 46, el);
+    camPos.set(
+      THREE.MathUtils.lerp(Math.sin(a) * 52, 34, k),
+      THREE.MathUtils.lerp(-Math.cos(a) * 52, -38, k),
+      THREE.MathUtils.lerp(44 + 6 * a, 30, k),
+    );
+    camera.position.copy(camPos);
+    orbit.target.set(0, 0, 0);
+  } else if (ci === 4) {
+    const a2 = smooth(50, 60, el) * 1.1;
+    camPos.set(
+      40 * Math.cos(a2) + 46 * Math.sin(a2),
+      -40 * Math.sin(a2) + 46 * Math.cos(a2),
+      34 + 18 * smooth(50, 60, el),
+    );
+    camera.position.copy(camPos);
+    orbit.target.set(0, 0, 0);
+  } else {
+    // ponor k Slnku: kamera zvonku galaxity, aby skrutka svetovej čiary sa čitala
+    const k = smooth(60, 66, el);
+    const sun = bodies.find(b => b.isStar && b.sys.key === 'sun');
+    const sp = bodyPos(sun, 1);
+    camPos.set(sp.x * 1.6, sp.y * 1.6, 42);
+    camera.position.lerpVectors(
+      new THREE.Vector3(40 * Math.cos(1.1) + 46 * Math.sin(1.1), -40 * Math.sin(1.1) + 46 * Math.cos(1.1), 52),
+      camPos, k);
+    orbit.target.lerpVectors(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sp.x, sp.y, 0), k);
+  }
+  camera.lookAt(orbit.target);
+}
+
+// ——— slučka ———
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - previous) / 1000, 0.06);
+  previous = now;
+  const wall = now / 1000;
+
+  if (camTween) {
+    camTween.t += dt / camTween.dur;
+    const k = smooth(0, 1, camTween.t);
+    camera.position.lerpVectors(camTween.fromPos, camTween.toPos, k);
+    orbit.target.lerpVectors(camTween.fromTarget, camTween.toTarget, k);
+    if (camTween.t >= 1) camTween = null;
+  }
+
+  if (state === 'intro') {
+    if (!paused) elapsed += dt * timeScale;
+    if (elapsed >= DURATION) showExploration();
+    else introFrame(elapsed);
+  } else {
+    if (playing) {
+      time = (time + dt * 0.075 * timeScale) % 1;
+      $('time').value = Math.round(time * 1000);
+      block.setRevealedTime(time);
+      updateSliceEntities(time);
+      renderPip();
+      $('timeValue').textContent = fmtTime(time);
+    }
+    updateSliceEntities(time);
+    if (followIdx !== null) {
+      const p = bodyPos(bodies[followIdx], time);
+      const z = block.cutPlane.constant;
+      followTarget.set(p.x, p.y, z);
+      // kĺzavé sledovanie: ciel aj kamera sa posúvajú o rovnaký delta vektor
+      followDelta.copy(followTarget).sub(orbit.target).multiplyScalar(1 - Math.pow(0.002, dt));
+      orbit.target.add(followDelta);
+      camera.position.add(followDelta);
+    }
+    orbit.update();
+  }
+
+  // svetlá hviezd v rovine rezu
+  const lz = flat.visible ? 6 : block.cutPlane.constant;
+  for (const sl of starLights) {
+    const p = bodyPos(sl.body, time);
+    sl.light.position.set(p.x, p.y, lz);
+  }
+  visuals.render(time, wall);
+}
+
+window.addEventListener('resize', () => visuals.resize());
+
+// Ladıcı: konzola a E2E skripty vidia scénu bez priamej referencie z main.js.
+window.__bv = {
+  scene, camera, visuals, block,
+  get bodies() { return bodies; },
+  get time() { return time; },
+  get state() { return state; },
+  get elapsed() { return elapsed; },
+  seek(t) { elapsed = t; },
+};
+
+applyLang();
+rebuild();
+requestAnimationFrame(animate);
