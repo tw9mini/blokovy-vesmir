@@ -292,7 +292,7 @@ export function createBlock(scene) {
       const m = new THREE.Mesh(
         mergeFieldSheaths(fieldPlanets, F_STEPS, 6, 0.6),
         new THREE.MeshBasicMaterial({
-          vertexColors: true, transparent: true, opacity: 0.13, side: THREE.DoubleSide,
+          vertexColors: true, transparent: true, opacity: 0.09, side: THREE.DoubleSide,
           depthWrite: false, clippingPlanes: [cutPlane],
         }),
       );
