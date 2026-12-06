@@ -36,7 +36,7 @@ let paused = false, playing = false;
 let elapsed = 0, previous = performance.now();
 let time = 0, timeScale = 1;
 let followIdx = null;
-const toggles = { orbits: true, trails: true, labels: false, galaxy: true, bloom: false };
+const toggles = { orbits: false, trails: false, labels: false, galaxy: true, bloom: false };
 const DURATION = 72;
 const CHAPTERS = [[0, 10], [10, 20], [20, 38], [38, 50], [50, 60], [60, 72]];
 
@@ -89,7 +89,7 @@ function buildEntities(list) {
   }
   const disposables = [];
   const all = [];
-  const rings = [], trails = [], disks = [], labels = [], glows = [];
+  const rings = [], trails = [], disks = [], labels = [], glows = [], gals = [];
   const ringGeo = new Float32Array(96 * 3);
   for (const b of list) {
     if (b.isStar) {
@@ -104,7 +104,7 @@ function buildEntities(list) {
       galGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
       const line = new THREE.LineLoop(galGeo, new THREE.LineBasicMaterial({ color: 0x2c4a68, transparent: true, opacity: 0.5 }));
       disposables.push(galGeo, line.material);
-      flat.add(line); all.push(line);
+      flat.add(line); all.push(line); gals.push(line);
       const glow = visuals.makeGlowSprite(b.sys.glow, b.r * 3.5);
       flat.add(glow); all.push(glow); glows.push({ sprite: glow, body: b, base: b.r * 3.5 });
       continue;
@@ -142,13 +142,16 @@ function buildEntities(list) {
     flat.add(lab); all.push(lab);
     labels.push({ sprite: lab, body: b });
   }
-  entities = { rings, trails, disks, labels, glows, all, disposables };
+  entities = { rings, trails, disks, labels, glows, gals, all, disposables };
   applyToggles();
 }
 
 function applyToggles() {
   if (!entities) return;
+  // Dráhy (planétne elipsy aj galaktické kružnice) sú voliteľná vrstva —
+  // v základnom pohľade nesmú rušiť čitlivosť trubíc.
   for (const r of entities.rings) r.line.visible = toggles.orbits;
+  for (const g of entities.gals) g.visible = toggles.orbits;
   for (const t of entities.trails) t.line.visible = toggles.trails;
   for (const l of entities.labels) l.sprite.visible = toggles.labels;
   $('tgGalaxy').classList.toggle('active', toggles.galaxy);
@@ -370,6 +373,7 @@ function showExploration() {
   flat.visible = false;
   block.cards.visible = false;
   block.tubeGroup.visible = true;
+  block.bhGroup.visible = true;
   block.sliceGroup.visible = true;
   mountSlice(block.overlay);
   block.setRevealedTime(time);
@@ -393,6 +397,7 @@ function restart() {
   for (const id of ['three', 'time', 'auto', 'planets', 'stars', 'scale']) $(id).disabled = true;
   flat.visible = true;
   block.sliceGroup.visible = false;
+  block.bhGroup.visible = false;
   unmountSlice();
   syncControls();
 }
@@ -480,16 +485,18 @@ function introFrame(el) {
   // roviny (cut), nie rotácia: čas rezu (time) je zmrazený na sliceT.
   const sliceT = 0.2;   // zmrazený moment: 4 rok — planéty už viditeľne sahnuli
   let cut;
-  if (el < 38) { time = cut = Math.min(sliceT, el * 0.0067); }
-  else if (el < 50) { time = sliceT; cut = smooth(38, 50, el) * 0.45; }
-  else if (el < 60) { time = sliceT; cut = 0.45 + smooth(50, 60, el) * 0.45; }
+  if (el < 20) { time = cut = Math.min(sliceT, el * 0.0067); }
+  else if (el < 38) { time = sliceT; cut = (el - 20) / 18 * 0.9; }   // rezu rastie s počtom skladaných kariet
+  else if (el < 50) { time = sliceT; cut = 0.9 + smooth(38, 50, el) * 0.1; }
   else { time = sliceT; cut = 1; }
 
   // 2D vrstva zostáva vidieť aj v druhom slajde (vesmír nesmie zmiznúť);
-  // mizne až keď preberú karty snímok.
+  // mizne až keď preberú karty snímok. Trubice vrátane stĺpa čiernej diery
+  // sa objavia až pri skladaní kariet — predtým nesmú byť žiadne stopy.
   flat.visible = el < 20;
   block.cards.visible = el >= 20 && el < 38;
-  block.tubeGroup.visible = el >= 38;
+  block.tubeGroup.visible = el >= 20;
+  block.bhGroup.visible = el >= 20;
   block.sliceGroup.visible = true;
   if (block.cards.visible) {
     const n = Math.max(4, Math.floor(4 + (el - 20) / 18 * 32));

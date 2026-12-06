@@ -272,26 +272,18 @@ export function createBlock(scene) {
     // Na 140-jednotkovej kartě by reálné poloměry telies (0.1–0.3) byly
     // podpixelové — karta by vyzerala prázdná. Kotúčky mať zväčšené, aby
     // snímku nesúcu vesmír bolo naozaj vidieť.
-    const discGeo = list.map(b => new THREE.CircleGeometry(1.6 + b.r * 2.5, 24));
-    const discMat = list.map(b => new THREE.MeshBasicMaterial({ color: b.color, transparent: true, opacity: 0.85, depthWrite: false }));
-    shared.push(...discGeo, ...discMat);
-    // Balíček kariet s pevnou medzerou — karty musia byť tesne pri sebe a
-    // celkovo zmestné do záberu, bez ohľadu na výšku bloku.
+    // Karty sú len snímky roviny (tabuľa + rám), žiadne kotúčky telies — tie
+    // by v záberi boli len farebnými blobmi. Obsah nesú trubice, ktoré v tejto
+    // kapitole rastú spolu so skladaním. Rozostup zodpovedá času bloku, takže
+    // balíček kariet presne obaľuje rastúci zväzok svetových trubíc.
     const N = 36;
-    const GAP = 7;
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1) * 0.9;
-      const z = (i - (N - 1) / 2) * GAP;
+      const z = H * (t - 0.5);
       const group = new THREE.Group();
       group.position.z = z;
       group.add(new THREE.Mesh(paneGeo, paneMat));
       group.add(new THREE.LineSegments(frameGeo, frameMat));
-      for (let j = 0; j < list.length; j++) {
-        const p = bodyPos(list[j], t);
-        const circle = new THREE.Mesh(discGeo[j], discMat[j]);
-        circle.position.set(p.x, p.y, 0.03);
-        group.add(circle);
-      }
       group.userData.t = t;
       cards.add(group);
     }
@@ -423,5 +415,5 @@ export function createBlock(scene) {
     ctx.strokeRect(26, 26, 568, 568);
   }
 
-  return { block, tubeGroup, cards, sliceGroup, overlay, buildTubes, buildCards, clearCards, setRevealedTime, drawPip, cutPlane, getBodies: () => bodies };
+  return { block, tubeGroup, cards, sliceGroup, overlay, bhGroup, buildTubes, buildCards, clearCards, setRevealedTime, drawPip, cutPlane, getBodies: () => bodies };
 }
