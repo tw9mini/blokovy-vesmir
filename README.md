@@ -20,8 +20,8 @@ Trubicu v čase necháva **každé** teleso: hviezdy poľa aj pomenovaných sús
 ich planéty a rovnako aj čierna diera — tá je v strede statická, takže jej
 svetová čiara nie je skrutka, ale **zvislý stĺp priamo v osi bloku**
 (žiarivý emissive stĺp orezávaný tou istou rovinou ako ostatné trubice).
-Planéty poľa nechávajú po stovkách obehov časový priemer — priesvitný žiarivý
-**obal (priehliadu)** okolo trubice svojej hviezdy.
+Planéty poľa sú hladké helixovky so dostatočným počtom krokov (~7 na obeh),
+takže závitovky pôsobia plynulo, nie hranato.
 
 ## Ako to funguje
 
@@ -63,14 +63,14 @@ stavu, takže uzávery svetových trubíc presne sedia v rovine rezu.
   s polomerom), teda uhlová rýchlosť klesá s r — sústavy sa za slider časom
   navzájom šmýkajú a tvoria špirálový vzor. Galaktické častice sa točia tou
   istou krivkou priamo vo vertex shaderi.
-- **Časové osi:** slider [0,1] = 900 simulovaných rokov vnútri sústavy.
+- **Časové osi:** slider [0,1] = 20 simulovaných rokov vnútri sústavy.
   Zachováva sa **pôvodná mierka času** — 48 jednotiek na 9 rokov (≈ 5.33 j/rok) —
-  takže 900 rokov rozťahuje blok do výšky 4800 jednotiek: dlhšie trajektórie
+  takže 20 rokov rozťahuje blok na výšku 107 jednotiek: dlhšie trajektórie
   pri nezmenenej priestorovej mierke, nie natlačené závitovky do rovnakej
   dĺžky. Prehrávanie času drží pôvodný rate (~0.675 r/s pri ×1). Rozlíšenie
-  trubíc planét sa počíta z obežnej doby (~9 krokov na obeh), takže sa pri
-  stovkách obehov nelamajú na kusy. Galaktický obeh je na tú istú os
-  zkomprimovaný, aby bol šmyk viditeľný.
+  trubíc planét sa počíta z obežnej doby (~9 krokov na obeh), takže sa závitovky
+  nelamajú na kusy. Galaktický obeh je na tú istú os zkomprimovaný, aby bol
+  šmyk viditeľný.
 - **Úvod:** 2D fáza plynie prirodzenou rýchlosťou bez trubíc a stôp — ako
   normálne plynutie času. Odhalenie bloku odspodu nahor je strih orezávacej
   roviny pri zmrazenom čase rezu, takže scéna sa pri ňom neotáča.
@@ -109,13 +109,16 @@ Pre E2E/ladiace skripty exponuje stránka hook `window.__bv`
 
 - three.js 0.164.1 cez CDN import map (žiadne `node_modules`)
 - post-processing: `UnrealBloomPass` + `OutputPass` s ACES tone mapping;
-  prepínač **Žiara** vypne bloom priamo na renderer
+  bloom je **defaultne vypnutý** (žiara scénu zahmlieva), prepínač **Žiara**
+  ho zapne aj vypne za behu
 - svetové trubice sú orezané jednou vodorovnou rovinou (`clippingPlanes`),
   takže odhaľovanie času je skutočný orez geometrie, nie animácia
-- trubice poľa (stovky telies) sú zliaté do geometrií s vertex colors
-  (hviezdy + planétové obaly) a jedného zliatého uzáveru — monumentálne pole
-  bez stoviek draw callov; žiara hviezd je v jasnosti vertex colors, nie v
+- trubice poľa (stovky telies) sú zliaté do dvoch geometrií s vertex colors
+  (hviezdy + planéty) a jedného zliatého uzáveru — monumentálne pole bez
+  stoviek draw callov; žiara hviezd je v jasnosti vertex colors, nie v
   samostatných sprite-och
+- balíček kariet má pevnú medzeru (7 jednotiek) nezávislú od výšky bloku,
+  takže skladanie snímok prebieha vždy tesne pri sebe a v záberi kamery
 - plyn galaxie: 5 200 častíc s diferenčným obehom vo vertex shaderi;
   spirálne ramená cez logaritmickú špirálu (rovnaká krivka ako hviezdy)
 - `window.__bv` ladiaci hook (viac vyššie)

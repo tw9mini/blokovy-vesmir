@@ -12,8 +12,9 @@ import { TWO, H, PANE, SPAN_YEARS, bodyPos, orbitPath } from './physics.js';
 
 const STEPS = 900;        // rozlíšenie trubíc hviezd pomenovaných sústáv
 const F_STEPS = 320;      // trubice hviezd poľa
+const F_PSTEPS = 700;     // trubice planét poľa (~7 krokov na obeh najrýchlejšej)
 // Planéty pomenovaných sústáv: kroky prispôsobené obežnej dobe, aby sa trubica
-// pri 900 rokoch nelamala na kusy (~9 krokov na obeh, najrýchlejšia strop).
+// nelamala na kusy (~9 krokov na obeh, najrýchlejšia strop).
 const bodySteps = b => Math.min(36000, Math.max(500, Math.round(9 * SPAN_YEARS / b.T)));
 
 export function createBlock(scene) {
@@ -111,54 +112,6 @@ export function createBlock(scene) {
           const o = (vo + s * cols + a) * 3;
           position[o] = p.x + b.r * nx[a];
           position[o + 1] = p.y + b.r * ny[a];
-          position[o + 2] = z;
-          normal[o] = nx[a];
-          normal[o + 1] = ny[a];
-          color[o] = col.r; color[o + 1] = col.g; color[o + 2] = col.b;
-        }
-      }
-      const base = vo;
-      vo += vPer;
-      for (let s = 0; s < steps; s++) for (let a = 0; a < segments; a++) {
-        const i0 = base + s * cols + a, i1 = i0 + 1, j0 = base + (s + 1) * cols + a, j1 = j0 + 1;
-        index[io++] = i0; index[io++] = i1; index[io++] = j0;
-        index[io++] = i1; index[io++] = j1; index[io++] = j0;
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-    geometry.setIndex(new THREE.BufferAttribute(index, 1));
-    return geometry;
-  }
-
-  // Planéty poľa ako svetové priehliady: po stovkách obehov sa ich dráha
-  // časovo spriemernuje do priesvitného obalu okolo svetovej trubice hviezdy.
-  // (Pri 900 rokoch by helix so stovkami závitov bol len šum — obal je ten istý
-  // fyzikálny priemer, len kreslený ako celok.)
-  function mergeFieldSheaths(list, steps, segments, bright) {
-    const rows = steps + 1, cols = segments + 1;
-    const vPer = rows * cols;
-    const position = new Float32Array(list.length * vPer * 3);
-    const normal = new Float32Array(list.length * vPer * 3);
-    const color = new Float32Array(list.length * vPer * 3);
-    const index = new Uint32Array(list.length * steps * segments * 6);
-    const nx = new Float32Array(cols), ny = new Float32Array(cols);
-    for (let a = 0; a < cols; a++) { const th = a / segments * TWO; nx[a] = Math.cos(th); ny[a] = Math.sin(th); }
-    const col = new THREE.Color();
-    let vo = 0, io = 0;
-    for (const b of list) {
-      const star = bodies[b.parent];
-      col.set(b.color).multiplyScalar(bright);
-      for (let s = 0; s < rows; s++) {
-        const u = s / steps;
-        const p = bodyPos(star, u);
-        const z = H * (u - 0.5);
-        for (let a = 0; a < cols; a++) {
-          const o = (vo + s * cols + a) * 3;
-          position[o] = p.x + b.aP * nx[a];
-          position[o + 1] = p.y + b.aP * ny[a];
           position[o + 2] = z;
           normal[o] = nx[a];
           normal[o + 1] = ny[a];
@@ -282,7 +235,7 @@ export function createBlock(scene) {
     // zliaté uzávery. Miera žiary je v vertex colors, nie v emissive mape.
     if (fieldStars.length) {
       const m = new THREE.Mesh(
-        mergeFieldTubes(fieldStars, F_STEPS, 6, 1.6),
+        mergeFieldTubes(fieldStars, F_STEPS, 8, 1.6),
         new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05, emissive: 0xff9a3c, emissiveIntensity: 0.14, clippingPlanes: [cutPlane] }),
       );
       m.frustumCulled = false;
@@ -290,11 +243,8 @@ export function createBlock(scene) {
     }
     if (fieldPlanets.length) {
       const m = new THREE.Mesh(
-        mergeFieldSheaths(fieldPlanets, F_STEPS, 6, 0.6),
-        new THREE.MeshBasicMaterial({
-          vertexColors: true, transparent: true, opacity: 0.09, side: THREE.DoubleSide,
-          depthWrite: false, clippingPlanes: [cutPlane],
-        }),
+        mergeFieldTubes(fieldPlanets, F_PSTEPS, 6, 0.75),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08, clippingPlanes: [cutPlane] }),
       );
       m.frustumCulled = false;
       tubeGroup.add(m); fieldMeshes.push(m);
@@ -316,16 +266,22 @@ export function createBlock(scene) {
     cards.clear();
     const paneGeo = new THREE.PlaneGeometry(PANE, PANE);
     const frameGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(PANE, PANE));
-    const paneMat = new THREE.MeshBasicMaterial({ color: 0x153956, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
-    const frameMat = new THREE.LineBasicMaterial({ color: 0x70dffc, transparent: true, opacity: 0.4 });
+    const paneMat = new THREE.MeshBasicMaterial({ color: 0x153956, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+    const frameMat = new THREE.LineBasicMaterial({ color: 0x70dffc, transparent: true, opacity: 0.6 });
     shared.push(paneGeo, frameGeo, paneMat, frameMat);
-    const discGeo = list.map(b => new THREE.CircleGeometry(b.r, 24));
-    const discMat = list.map(b => new THREE.MeshBasicMaterial({ color: b.color, transparent: true, opacity: 0.55, depthWrite: false }));
+    // Na 140-jednotkovej kartě by reálné poloměry telies (0.1–0.3) byly
+    // podpixelové — karta by vyzerala prázdná. Kotúčky mať zväčšené, aby
+    // snímku nesúcu vesmír bolo naozaj vidieť.
+    const discGeo = list.map(b => new THREE.CircleGeometry(1.6 + b.r * 2.5, 24));
+    const discMat = list.map(b => new THREE.MeshBasicMaterial({ color: b.color, transparent: true, opacity: 0.85, depthWrite: false }));
     shared.push(...discGeo, ...discMat);
+    // Balíček kariet s pevnou medzerou — karty musia byť tesne pri sebe a
+    // celkovo zmestné do záberu, bez ohľadu na výšku bloku.
     const N = 36;
+    const GAP = 7;
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1) * 0.9;
-      const z = H * (t - 0.5);
+      const z = (i - (N - 1) / 2) * GAP;
       const group = new THREE.Group();
       group.position.z = z;
       group.add(new THREE.Mesh(paneGeo, paneMat));

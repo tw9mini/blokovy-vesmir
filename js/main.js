@@ -36,7 +36,7 @@ let paused = false, playing = false;
 let elapsed = 0, previous = performance.now();
 let time = 0, timeScale = 1;
 let followIdx = null;
-const toggles = { orbits: true, trails: true, labels: false, galaxy: true, bloom: true };
+const toggles = { orbits: true, trails: true, labels: false, galaxy: true, bloom: false };
 const DURATION = 72;
 const CHAPTERS = [[0, 10], [10, 20], [20, 38], [38, 50], [50, 60], [60, 72]];
 
@@ -362,7 +362,7 @@ function showExploration() {
   $('chapterText').textContent = L().exploreText;
   $('skip').style.display = 'none';
   applyToggles();
-  tweenCamera(new THREE.Vector3(0, -700, 1100), new THREE.Vector3(0, 0, -400), 1.6);
+  tweenCamera(new THREE.Vector3(120, -160, 90), new THREE.Vector3(0, 0, -10), 1.6);
   for (const id of ['three', 'time', 'auto', 'planets', 'stars', 'scale']) $(id).disabled = false;
   $('pip').style.display = 'block';
   time = 0.5;
@@ -445,7 +445,7 @@ for (const [id, key] of [['tgOrbits', 'orbits'], ['tgTrails', 'trails'], ['tgLab
 $('camGalaxyBtn').onclick = () => {
   followIdx = null;
   $('follow').value = '';
-  tweenCamera(new THREE.Vector3(0, -62, 120), new THREE.Vector3(0, 0, 0));
+  tweenCamera(new THREE.Vector3(120, -160, 90), new THREE.Vector3(0, 0, -10));
 };
 $('camSystemBtn').onclick = () => {
   camTween = null;
@@ -457,7 +457,7 @@ $('follow').onchange = e => {
 };
 $('langSk').onclick = () => { if (lang !== 'sk') { lang = 'sk'; store.set('sk'); applyLang(); } };
 $('langEn').onclick = () => { if (lang !== 'en') { lang = 'en'; store.set('en'); applyLang(); } };
-renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -62, 120), new THREE.Vector3(0, 0, 0));
+renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(120, -160, 90), new THREE.Vector3(0, 0, -10));
 
 const followTarget = new THREE.Vector3();
 const followDelta = new THREE.Vector3();
@@ -475,22 +475,24 @@ function introFrame(el) {
   $('chapterText').textContent = ch.text;
   $('progress').style.width = (el / DURATION * 100) + '%';
 
-  // Čas úvodu: 2D fáza plynie pôvodnou prirodzenou rýchlosťou (~0.1 r/s),
-  // takže scéna sa nedá „rýchlo točiť". Odhalenie bloku odspodu nahor je
-  // strih orezávacej roviny (cut), nie rotácia: čas rezu (time) je zmrazený.
-  const sliceT = 0.0046;
+  // Čas úvodu: 2D fáza plynie prirodzenou rýchlosťou (~0.13 r/s), takže scéna
+  // sa nedá „rýchlo točiť". Odhalenie bloku odspodu nahor je strih orezávacej
+  // roviny (cut), nie rotácia: čas rezu (time) je zmrazený na sliceT.
+  const sliceT = 0.2;   // zmrazený moment: 4 rok — planéty už viditeľne sahnuli
   let cut;
-  if (el < 38) { time = cut = Math.min(sliceT, el * 0.00012); }
+  if (el < 38) { time = cut = Math.min(sliceT, el * 0.0067); }
   else if (el < 50) { time = sliceT; cut = smooth(38, 50, el) * 0.45; }
   else if (el < 60) { time = sliceT; cut = 0.45 + smooth(50, 60, el) * 0.45; }
   else { time = sliceT; cut = 1; }
 
-  flat.visible = el < 12;
+  // 2D vrstva zostáva vidieť aj v druhom slajde (vesmír nesmie zmiznúť);
+  // mizne až keď preberú karty snímok.
+  flat.visible = el < 20;
   block.cards.visible = el >= 20 && el < 38;
   block.tubeGroup.visible = el >= 38;
   block.sliceGroup.visible = true;
   if (block.cards.visible) {
-    const n = Math.max(1, Math.floor(1 + (el - 20) / 18 * 35));
+    const n = Math.max(4, Math.floor(4 + (el - 20) / 18 * 32));
     block.cards.children.forEach((c, i) => { c.visible = i < n; });
   }
   // Úvod = normálne plynutie času: objekty nezanechávajú stopy ani trubice.
@@ -510,36 +512,33 @@ function introFrame(el) {
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 2) {
-    const a = smooth(20, 38, el) * 0.9;
-    camPos.set(Math.sin(a) * 84, -Math.cos(a) * 84, 68 + 10 * a);
+    // skladanie kariet: kamera je čelnejšie, aby bolo vidieť obsah kariet
+    // aj to, ako sa balíček dopĺňa jedna karta po druhej
+    const a = 0.35 + smooth(20, 38, el) * 0.35;
+    camPos.set(Math.sin(a) * 180, -Math.cos(a) * 180, 300);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 3) {
-    // ústup od galaxie k základni veže: kamera hľadí na odhalenú oblasť
-    const a = 0.9, k = smooth(38, 48, el);
-    camPos.set(
-      THREE.MathUtils.lerp(Math.sin(a) * 84, 0, k),
-      THREE.MathUtils.lerp(-Math.cos(a) * 84, -1100, k),
-      THREE.MathUtils.lerp(68 + 10 * a, -1500, k),
-    );
-    camera.position.copy(camPos);
-    orbit.target.set(0, 0, THREE.MathUtils.lerp(0, -1400, k));
+    // ústup od balíčka kariet k pohľadu z boku: kamera uvidela minulosť
+    // ako karty, teraz uvidí tú istú minulosť ako trubicu
+    const k = smooth(38, 48, el);
+    camera.position.lerpVectors(new THREE.Vector3(116, -138, 300), new THREE.Vector3(0, -200, 55), k);
+    orbit.target.set(0, 0, 0);
   } else if (ci === 4) {
     // celý blok: monumentálna veža svetových trubíc
     const k = smooth(50, 60, el);
-    camPos.set(0, THREE.MathUtils.lerp(-1100, -1600, k), THREE.MathUtils.lerp(-1500, 2600, k));
-    camera.position.copy(camPos);
-    orbit.target.set(0, 0, THREE.MathUtils.lerp(-1400, 400, k));
+    camera.position.lerpVectors(new THREE.Vector3(0, -200, 55), new THREE.Vector3(0, -280, 110), k);
+    orbit.target.set(0, 0, 0);
   } else {
     // ponor k Slnku: po svetovej skrutke Slnka až k jej vrcholu v veži
     const k = smooth(60, 68, el);
     const sun = bodies.find(b => b.isStar && b.sys.key === 'sun');
     const sp = bodyPos(sun, 1);
-    camPos.set(sp.x + 150, sp.y + 150, 2350);
+    camPos.set(sp.x + 40, sp.y - 40, 95);
     camera.position.lerpVectors(
-      new THREE.Vector3(0, -1600, 2600),
+      new THREE.Vector3(0, -280, 110),
       camPos, k);
-    orbit.target.lerpVectors(new THREE.Vector3(0, 0, 400), new THREE.Vector3(sp.x, sp.y, 2300), k);
+    orbit.target.lerpVectors(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sp.x * 0.4, sp.y * 0.4, 25), k);
   }
   camera.lookAt(orbit.target);
 }
@@ -565,8 +564,8 @@ function animate(now) {
     else introFrame(elapsed);
   } else {
     if (playing) {
-      // pôvodná rýchlosť plynutia času: ~0.675 r/s pri ×1 (900 r / 1333 s)
-      time = (time + dt * 0.00075 * timeScale) % 1;
+      // pôvodná rýchlosť plynutia času: ~0.675 r/s pri ×1 (20 r / 30 s)
+      time = (time + dt * 0.03375 * timeScale) % 1;
       $('time').value = Math.round(time * 1000);
       block.setRevealedTime(time);
       updateSliceEntities(time);

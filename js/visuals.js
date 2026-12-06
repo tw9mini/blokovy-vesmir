@@ -29,9 +29,10 @@ export function createVisuals(stageEl) {
   const orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.065;
-  // Extremy zoomu: od kotúča planéty (0.8) po monumentálnu vežu bloku (9000).
+  // Extremy zoomu: od kotúča planéty (0.8) po celú galaxiu s blokom (1500) —
+  // ďalej by kamera vyšla z obalu hviezd poľa.
   orbit.minDistance = 0.8;
-  orbit.maxDistance = 9000;
+  orbit.maxDistance = 1500;
   orbit.enabled = false;
 
   scene.add(new THREE.AmbientLight(0xbfd4ff, 0.55));
@@ -45,7 +46,7 @@ export function createVisuals(stageEl) {
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.4, 0.35);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
-  let useBloom = true;
+  let useBloom = false;   // defaultne vypnutá: žiara scénu zahmlieva namiesto toho, aby ju sprievádzala
 
   // ——— Čierna diera v galaktickom strede ———
   // 2D vesmír → diera je kotúč v galaktickej rovine (nie guľa): jej svetová
