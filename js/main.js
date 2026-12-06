@@ -37,7 +37,7 @@ let paused = false, playing = false;
 let elapsed = 0, previous = performance.now();
 let time = 0, timeScale = 1;
 let followIdx = null;
-const toggles = { orbits: false, trails: false, labels: false, galaxy: true, bloom: false };
+const toggles = { orbits: false, trails: false, labels: false, bloom: false };
 const DURATION = 72;
 const CHAPTERS = [[0, 10], [10, 20], [20, 38], [38, 50], [50, 60], [60, 72]];
 
@@ -155,7 +155,6 @@ function applyToggles() {
   for (const g of entities.gals) g.visible = toggles.orbits;
   for (const t of entities.trails) t.line.visible = toggles.trails;
   for (const l of entities.labels) l.sprite.visible = toggles.labels;
-  $('tgGalaxy').classList.toggle('active', toggles.galaxy);
   visuals.setBloom(toggles.bloom);
   $('tgBloom').classList.toggle('active', toggles.bloom);
 }
@@ -304,7 +303,6 @@ function syncControls() {
   $('tgOrbits').textContent = l.orbits;
   $('tgTrails').textContent = l.trails;
   $('tgLabels').textContent = l.labels;
-  $('tgGalaxy').textContent = l.galaxy;
   $('tgBloom').textContent = l.bloom;
   $('camGalaxyBtn').textContent = l.camGalaxy;
   $('camSystemBtn').textContent = l.camSystem;
@@ -440,10 +438,9 @@ $('scale').oninput = e => {
   timeScale = 0.25 * Math.pow(24, +e.target.value / 100);
   $('scaleValue').textContent = '×' + timeScale.toFixed(1);
 };
-for (const [id, key] of [['tgOrbits', 'orbits'], ['tgTrails', 'trails'], ['tgLabels', 'labels'], ['tgGalaxy', 'galaxy'], ['tgBloom', 'bloom']]) {
+for (const [id, key] of [['tgOrbits', 'orbits'], ['tgTrails', 'trails'], ['tgLabels', 'labels'], ['tgBloom', 'bloom']]) {
   $(id).onclick = () => {
     toggles[key] = !toggles[key];
-    if (key === 'galaxy') scene.traverse(o => { if (o.isPoints && o.geometry.attributes.aR) o.visible = toggles.galaxy; });
     applyToggles();
     $(id).classList.toggle('active', toggles[key]);
   };
@@ -507,6 +504,9 @@ function introFrame(el) {
   // Úvod = normálne plynutie času: objekty nezanechávajú stopy ani trubice.
   if (entities) for (const tr of entities.trails) tr.line.visible = false;
   block.setRevealedTime(cut);
+  // 2D fáza: orezávacia rovina ešte neexistuje — rez s poľom hviezd musí ležať
+  // v tej istej rovine ako celá 2D vrstva, nie desiatky jednotiek za ňou.
+  if (el < 20) block.sliceGroup.position.z = 0;
   updateSliceEntities(time);
   $('timeValue').textContent = fmtTime(time);
 

@@ -47,11 +47,10 @@ Po úvode sa spustí interaktívny režim:
 - slider **Hviezdy** (60–400) mení hustotu poľa hviezd; pole je deterministické
   (rovnaký index = rovnaká hviezda), takže sa pri posuve nepremiešava
 - slider **Rýchlosť času** mení tempo simulácie (0.25×–6×)
-- prepínače **Dráhy / Stopy / Menovky / Galaxia / Žiara**
+- prepínače **Dráhy / Stopy / Menovky / Žiara**
 - preset kamery **Galaxia / Sústava** a režim **Sledovať** (sústava alebo jadro)
 - myš otáča scénu, koliesko približuje, dvojklik vycentruje; extremy zoomu
-  0.8–760 jednotiek — od kotúča planéty po celú galaxiu s blokom, hmla sa
-  prispôsobuje vzdialenosti, aby diaľkový záber nezahmlieval
+  0.8–1500 jednotiek — od kotúča planéty po celú galaxiu s blokom
 
 ## Fyzika
 
@@ -91,7 +90,7 @@ Bez buildu a bundlera — čisté ES moduly obslúžené cez HTTP:
 index.html      DOM, CSS, import map, bootstrap
 js/i18n.js      SK/EN texty (kapitoly, ovládanie, mená telies)
 js/physics.js   Keplerov solves, galaktické dráhy, polohy telies
-js/visuals.js   renderer, kamera, bloom, galaxia, čierna diera, hviezdy
+js/visuals.js   renderer, kamera, bloom, čierna diera (horizont + disk + prstenec)
 js/block.js     svetové trubice, karty, orezávacia rovina, PIP
 js/main.js      stavový automat, choreografia úvodu, HUD, slučka
 ```

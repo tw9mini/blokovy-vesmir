@@ -1,5 +1,5 @@
-// Vrstva scény: renderer, kamera, post-processing (bloom), galaktické častice,
-// čierna diera (horizont + akrečný disk + fotónový prstenec), hviezdne pole.
+// Vrstva scény: renderer, kamera, post-processing (bloom),
+// čierna diera (horizont + akrečný disk + fotónový prstenec).
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -7,7 +7,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { TWO, GAL_V } from './physics.js';
 
 export function createVisuals(stageEl) {
   const scene = new THREE.Scene();
@@ -106,72 +105,6 @@ export function createVisuals(stageEl) {
   blackHole.add(photonRing);
   scene.add(blackHole);
 
-  // ——— Galaktické častice: diferenčný obeh priamo vo vertex shaderi ———
-  // Plyn, nie hviezdy: hviezdy má pole s trubicami (physics.makeFieldStars),
-  // takže prach je len slabá modrá hmla pre atmosféru.
-  const GN = 5200;
-  const gPos = new Float32Array(GN * 3); // placeholder, pozícia sa počíta v shaderi
-  const gR = new Float32Array(GN), gTh = new Float32Array(GN), gZ = new Float32Array(GN);
-  const gCol = new Float32Array(GN * 3), gSize = new Float32Array(GN);
-  const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-  const warm = new THREE.Color(0xffd9a0), cool = new THREE.Color(0x9ec2ff);
-  const tmp = new THREE.Color();
-  for (let i = 0; i < GN; i++) {
-    const r = 3.2 + Math.pow(Math.random(), 0.72) * 60.8;
-    let th;
-    if (Math.random() < 0.72) {
-      const arm = (Math.random() * 3) | 0;
-      th = arm * TWO / 3 + 2.2 * Math.log(r / 3.2) + gauss() * (0.5 + r * 0.014);
-    } else {
-      th = Math.random() * TWO;
-    }
-    gR[i] = r; gTh[i] = th; gZ[i] = gauss() * 0.9 * (1 + r * 0.02);
-    tmp.copy(warm).lerp(cool, Math.min(1, r / 50) * (0.7 + Math.random() * 0.3));
-    gCol[i * 3] = tmp.r; gCol[i * 3 + 1] = tmp.g; gCol[i * 3 + 2] = tmp.b;
-    gSize[i] = 0.5 + Math.random() * 1.0;
-  }
-  const gGeo = new THREE.BufferGeometry();
-  gGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3));
-  gGeo.setAttribute('aR', new THREE.BufferAttribute(gR, 1));
-  gGeo.setAttribute('aTh', new THREE.BufferAttribute(gTh, 1));
-  gGeo.setAttribute('aZ', new THREE.BufferAttribute(gZ, 1));
-  gGeo.setAttribute('aCol', new THREE.BufferAttribute(gCol, 3));
-  gGeo.setAttribute('aSize', new THREE.BufferAttribute(gSize, 1));
-  const gUniforms = { uTime: { value: 0 } };
-  const galaxyMat = new THREE.ShaderMaterial({
-    uniforms: gUniforms,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `
-      attribute float aR, aTh, aZ, aSize;
-      attribute vec3 aCol;
-      uniform float uTime;
-      varying vec3 vCol;
-      varying float vA;
-      void main(){
-        float om = ${TWO.toFixed(6)} * ${GAL_V.toFixed(2)} / aR;   // plochá rotačná krivka
-        float ang = aTh + om * uTime;
-        vec4 mv = modelViewMatrix * vec4(aR * cos(ang), aR * sin(ang), aZ, 1.0);
-        gl_PointSize = aSize * (260.0 / -mv.z);
-        gl_Position = projectionMatrix * mv;
-        vCol = aCol;
-        // jadro nesytiť: slabšia priepustnosť blízko čiernej diery
-        vA = (0.25 + 0.75 * smoothstep(3.0, 7.0, aR)) * (1.0 - smoothstep(48.0, 64.0, aR))
-           * (0.15 + 0.85 * smoothstep(3.2, 10.0, aR)) * 0.22;
-      }`,
-    fragmentShader: `
-      varying vec3 vCol;
-      varying float vA;
-      void main(){
-        float m = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5));
-        gl_FragColor = vec4(vCol * m, m * vA);
-      }`,
-  });
-  const galaxy = new THREE.Points(gGeo, galaxyMat);
-  galaxy.frustumCulled = false;
-  scene.add(galaxy);
-
   // ——— Pomocné textúry: glow sprite a menovky ———
   function makeGlowTexture() {
     const c = document.createElement('canvas');
@@ -217,7 +150,6 @@ export function createVisuals(stageEl) {
   function setBloom(on) { useBloom = on; }
 
   function render(t, wall) {
-    gUniforms.uTime.value = t;
     diskUniforms.uTime.value = t * 6;
     diskUniforms.uWall.value = wall;
     diskUniforms.uCamPhi.value = Math.atan2(camera.position.y, camera.position.x);
