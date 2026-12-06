@@ -4,15 +4,17 @@
 // MIERKA JE JEDNOTNÁ: trubica necháva KAŽDÉ teleso — hviezdy pomenovaných
 // sústáv, hviezdy poľa (stovky, zliaté do dvoch geometrií) aj ich planéty.
 // Čierna diera je v galaktickom strede statická, jej svetová čiara je preto
-// zvislá trubica priamo v osi bloku (vlastný shader: tmavý horizont + Fresnel
-// okraj, orezávaná tou istou rovinou ako ostatné trubice).
+// zvislá trubica priamo v osi bloku (žiarivý stĺp vo vlastnej skupine mimo
+// tubeGroup, orezávaný tou istou rovinou ako ostatné trubice).
 
 import * as THREE from 'three';
-import { TWO, H, PANE, bodyPos, orbitPath } from './physics.js';
+import { TWO, H, PANE, SPAN_YEARS, bodyPos, orbitPath } from './physics.js';
 
-const STEPS = 900;        // rozlíšenie trubíc pomenovaných sústáv
+const STEPS = 900;        // rozlíšenie trubíc hviezd pomenovaných sústáv
 const F_STEPS = 320;      // trubice hviezd poľa
-const F_PSTEPS = 420;     // trubice planét poľa
+// Planéty pomenovaných sústáv: kroky prispôsobené obežnej dobe, aby sa trubica
+// pri 900 rokoch nelamala na kusy (~9 krokov na obeh, najrýchlejšia strop).
+const bodySteps = b => Math.min(36000, Math.max(500, Math.round(9 * SPAN_YEARS / b.T)));
 
 export function createBlock(scene) {
   const block = new THREE.Group();
@@ -131,6 +133,54 @@ export function createBlock(scene) {
     return geometry;
   }
 
+  // Planéty poľa ako svetové priehliady: po stovkách obehov sa ich dráha
+  // časovo spriemernuje do priesvitného obalu okolo svetovej trubice hviezdy.
+  // (Pri 900 rokoch by helix so stovkami závitov bol len šum — obal je ten istý
+  // fyzikálny priemer, len kreslený ako celok.)
+  function mergeFieldSheaths(list, steps, segments, bright) {
+    const rows = steps + 1, cols = segments + 1;
+    const vPer = rows * cols;
+    const position = new Float32Array(list.length * vPer * 3);
+    const normal = new Float32Array(list.length * vPer * 3);
+    const color = new Float32Array(list.length * vPer * 3);
+    const index = new Uint32Array(list.length * steps * segments * 6);
+    const nx = new Float32Array(cols), ny = new Float32Array(cols);
+    for (let a = 0; a < cols; a++) { const th = a / segments * TWO; nx[a] = Math.cos(th); ny[a] = Math.sin(th); }
+    const col = new THREE.Color();
+    let vo = 0, io = 0;
+    for (const b of list) {
+      const star = bodies[b.parent];
+      col.set(b.color).multiplyScalar(bright);
+      for (let s = 0; s < rows; s++) {
+        const u = s / steps;
+        const p = bodyPos(star, u);
+        const z = H * (u - 0.5);
+        for (let a = 0; a < cols; a++) {
+          const o = (vo + s * cols + a) * 3;
+          position[o] = p.x + b.aP * nx[a];
+          position[o + 1] = p.y + b.aP * ny[a];
+          position[o + 2] = z;
+          normal[o] = nx[a];
+          normal[o + 1] = ny[a];
+          color[o] = col.r; color[o + 1] = col.g; color[o + 2] = col.b;
+        }
+      }
+      const base = vo;
+      vo += vPer;
+      for (let s = 0; s < steps; s++) for (let a = 0; a < segments; a++) {
+        const i0 = base + s * cols + a, i1 = i0 + 1, j0 = base + (s + 1) * cols + a, j1 = j0 + 1;
+        index[io++] = i0; index[io++] = i1; index[io++] = j0;
+        index[io++] = i1; index[io++] = j1; index[io++] = j0;
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    return geometry;
+  }
+
   // Uzávery poľa: jedna zliatá geometria kruhových kotúčov, ktorých sa pozícia
   // prepočítava pri každom posune orezávacej roviny (rovnaký kruh ako v reze).
   const CAP_SEG = 14;
@@ -203,7 +253,7 @@ export function createBlock(scene) {
       const geometry = extrudedWorldTube(t => {
         const p = bodyPos(b, t);
         return { x: p.x, y: p.y, z: H * (t - 0.5) };
-      }, b.r, b.isStar ? 24 : 12);
+      }, b.r, b.isStar ? 24 : 12, b.isStar ? STEPS : bodySteps(b));
       const material = new THREE.MeshStandardMaterial({
         color: b.color, roughness: b.isStar ? 0.42 : 0.54, metalness: 0.08,
         side: THREE.FrontSide,
@@ -240,8 +290,11 @@ export function createBlock(scene) {
     }
     if (fieldPlanets.length) {
       const m = new THREE.Mesh(
-        mergeFieldTubes(fieldPlanets, F_PSTEPS, 5, 0.75),
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.08, clippingPlanes: [cutPlane] }),
+        mergeFieldSheaths(fieldPlanets, F_STEPS, 6, 0.6),
+        new THREE.MeshBasicMaterial({
+          vertexColors: true, transparent: true, opacity: 0.13, side: THREE.DoubleSide,
+          depthWrite: false, clippingPlanes: [cutPlane],
+        }),
       );
       m.frustumCulled = false;
       tubeGroup.add(m); fieldMeshes.push(m);
@@ -295,29 +348,35 @@ export function createBlock(scene) {
 
   // ——— Čierna diera ako svetová čiara: zvislá trubica v osi bloku ———
   // V 2D vesmíre je diera kotúč v galaktickej rovine (žiadna guľa); jej
-  // svetová čiara je statická, teda zvislý stĺp v osi bloku. Trubica je
-  // žiarivá (emissive) a orezávaná tou istou clipping rovinou ako všetky
+  // svetová čiara je statická, teda zvislý stĺp v osi bloku. Stĺp leží vo
+  // vlastnej skupine mimo tubeGroup: buildTubes() volá tubeGroup.clear() pri
+  // každej prestavbe a v tubeGroup by sa stĺp po prvej prestavbe stratil.
+  // Žiarivý (emissive) a orezávaný tou istou clipping rovinou ako všetky
   // ostatné trubice — z každého uhla je center bloku jej stĺp.
+  const bhGroup = new THREE.Group();
+  block.add(bhGroup);
   const bhTube = new THREE.Mesh(
-    extrudedWorldTube(u => ({ x: 0, y: 0, z: H * (u - 0.5) }), 1.7, 24, 8),
+    extrudedWorldTube(u => ({ x: 0, y: 0, z: H * (u - 0.5) }), 2.2, 24, 8),
     new THREE.MeshStandardMaterial({
-      color: 0x140a04, roughness: 0.5, metalness: 0.1,
-      emissive: 0xff7a1a, emissiveIntensity: 0.5,
+      color: 0x2a1206, roughness: 0.5, metalness: 0.1,
+      emissive: 0xff7a1a, emissiveIntensity: 2.2,
       clippingPlanes: [cutPlane],
     }),
   );
   bhTube.frustumCulled = false;
   bhTube.visible = false;
-  tubeGroup.add(bhTube);
+  bhGroup.add(bhTube);
+  // Rez stĺpom: prstenec, ktorý zhora necháva čierne horizonte a svieti ako
+  // priesečník svetovej trubice s orezávacou rovinou.
   const bhCap = new THREE.Mesh(
-    new THREE.CircleGeometry(1.78, 48),
+    new THREE.RingGeometry(1.6, 2.3, 48),
     new THREE.MeshStandardMaterial({
       color: 0x000000, roughness: 0.6, side: THREE.DoubleSide,
-      emissive: 0xff8a2a, emissiveIntensity: 0.85,
+      emissive: 0xff8a2a, emissiveIntensity: 1.2,
     }),
   );
   bhCap.visible = false;
-  tubeGroup.add(bhCap);
+  bhGroup.add(bhCap);
 
   // Orezávacia rovina: viditeľná zostáva geometria pod rezom; uzávery trubíc
   // ležia presne v rovine rezu (ten istý kruh ako v 2D reze a v PIP).
@@ -371,11 +430,11 @@ export function createBlock(scene) {
       ctx.arc(c, c, b.sys.gal.a * scale, 0, TWO);
       ctx.stroke();
     }
-    // čierna diera
+    // čierna diera (priesečník jej svetovej trubice s rovinou rezu)
     ctx.strokeStyle = '#ff9a3c';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(c, c, 1.7 * scale, 0, TWO);
+    ctx.arc(c, c, 2.2 * scale, 0, TWO);
     ctx.stroke();
     ctx.fillStyle = '#000';
     ctx.beginPath();

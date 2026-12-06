@@ -309,7 +309,7 @@ function syncControls() {
   $('timeValue').textContent = fmtTime(time);
 }
 function fmtTime(t) {
-  return 't = ' + t.toFixed(3) + ' · ' + (t * SPAN_YEARS).toFixed(2) + ' ' + L().years;
+  return 't = ' + t.toFixed(3) + ' · ' + (t * SPAN_YEARS).toFixed(SPAN_YEARS < 10 ? 2 : 0) + ' ' + L().years;
 }
 
 function applyLang() {
@@ -361,7 +361,7 @@ function showExploration() {
   $('chapterLabel').textContent = L().exploreLabel;
   $('chapterText').textContent = L().exploreText;
   $('skip').style.display = 'none';
-  tweenCamera(new THREE.Vector3(0, -48, 135), new THREE.Vector3(0, 0, 0), 1.6);
+  tweenCamera(new THREE.Vector3(0, -62, 120), new THREE.Vector3(0, 0, 0), 1.6);
   for (const id of ['three', 'time', 'auto', 'planets', 'stars', 'scale']) $(id).disabled = false;
   $('pip').style.display = 'block';
   time = 0.5;
@@ -444,7 +444,7 @@ for (const [id, key] of [['tgOrbits', 'orbits'], ['tgTrails', 'trails'], ['tgLab
 $('camGalaxyBtn').onclick = () => {
   followIdx = null;
   $('follow').value = '';
-  tweenCamera(new THREE.Vector3(0, -48, 135), new THREE.Vector3(0, 0, 0));
+  tweenCamera(new THREE.Vector3(0, -62, 120), new THREE.Vector3(0, 0, 0));
 };
 $('camSystemBtn').onclick = () => {
   camTween = null;
@@ -456,7 +456,7 @@ $('follow').onchange = e => {
 };
 $('langSk').onclick = () => { if (lang !== 'sk') { lang = 'sk'; store.set('sk'); applyLang(); } };
 $('langEn').onclick = () => { if (lang !== 'en') { lang = 'en'; store.set('en'); applyLang(); } };
-renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -48, 135), new THREE.Vector3(0, 0, 0));
+renderer.domElement.ondblclick = () => tweenCamera(new THREE.Vector3(0, -62, 120), new THREE.Vector3(0, 0, 0));
 
 const followTarget = new THREE.Vector3();
 const followDelta = new THREE.Vector3();

@@ -41,7 +41,7 @@ sk: {
     { label: '02 / 06 · Zastavený okamih', text: 'Zastavme čas. Tento okamih je jedna ohraničená karta — celý vesmír naraz.' },
     { label: '03 / 06 · Skladanie snímok', text: 'Nakladajme na seba ďalšie a ďalšie okamihy, ako karty v balíčku.' },
     { label: '04 / 06 · Spojitý časopriestor', text: 'Keď je snímok nekonečne veľa, vzniknú súvislé svetové trubice — každá hviezda nechá svoju stopu v čase a rovnako aj čierna diera.' },
-    { label: '05 / 06 · Blokový vesmír', text: 'Celá história existuje v jedinom statickom geometrickom bloku.' },
+    { label: '05 / 06 · Blokový vesmír', text: 'Deväťsto rokov histórie — od prvého okamihu po posledný — existuje v jedinom statickom geometrickom bloku.' },
     { label: '06 / 06 · Zakrivené svetové čiary', text: 'Slnko neverí do stredu, ale opisuje okolo neho skrutku. Aj jeho svetová čiara je teda zakrivená — celá galaxia je jedna špirála v čase.' },
   ],
   bodies: {
@@ -93,7 +93,7 @@ en: {
     { label: '02 / 06 · A frozen moment', text: 'Let us stop time. This moment is one bounded card — the whole universe at once.' },
     { label: '03 / 06 · Stacking frames', text: 'Let us stack more and more moments on top of each other, like cards in a deck.' },
     { label: '04 / 06 · Continuous spacetime', text: 'With infinitely many frames they form continuous world tubes — every star leaves one behind, and so does the black hole.' },
-    { label: '05 / 06 · The block universe', text: 'The entire history exists in one static geometric block.' },
+    { label: '05 / 06 · The block universe', text: 'Nine hundred years of history — from the first moment to the last — exist in one static geometric block.' },
     { label: '06 / 06 · Curved worldlines', text: 'The Sun does not fall into the centre but traces a corkscrew around it. Its worldline is curved too — the whole galaxy is one spiral in time.' },
   ],
   bodies: {

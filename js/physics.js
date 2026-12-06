@@ -12,8 +12,8 @@
 // trubicu — rovnako ako čierna diera, ktorej svetová čiara je zvislá.
 
 export const TWO = Math.PI * 2;
-export const H = 48;              // výška bloku (os času) v scénových jednotkách
-export const SPAN_YEARS = 9;      // simulovaných rokov na celý slider
+export const H = 64;              // výška bloku (os času) v scénových jednotkách
+export const SPAN_YEARS = 900;    // simulovaných rokov na celý slider
 export const GAL_V = 8;           // plochá rotačná krivka: obr./čas = GAL_V / r
 export const PANE = 140;          // strana „kart“ 2D rezu (galaktická rovina)
 export const FIELD_R_MAX = 64;    // vonkajší polomer galaxie s poľom hviezd
@@ -130,7 +130,7 @@ export function makeBodies(planetCount, starCount = 220) {
   for (const def of SYSTEM_DEFS) {
     const sys = { key: def.key, color: def.color, r: def.r, glow: def.glow, gal: def.gal, field: false, idx: bodies.length };
     const star = {
-      sys, key: def.key, color: def.color, r: def.r, parent: -1,
+      sys, idx: bodies.length, key: def.key, color: def.color, r: def.r, parent: -1,
       orbitPage: 0, T: 0, e: 0, peri: 0, phase: 0, aP: 0, isStar: true, isField: false, ring: false,
     };
     bodies.push(star);
@@ -154,7 +154,7 @@ export function makeBodies(planetCount, starCount = 220) {
   for (const s of makeFieldStars(starCount)) {
     const sys = { key: 'field' + s.i, color: s.color, glow: s.color, gal: s.gal, field: true, idx: bodies.length };
     const star = {
-      sys, key: 'field' + s.i, color: s.color, r: s.size, parent: -1,
+      sys, idx: bodies.length, key: 'field' + s.i, color: s.color, r: s.size, parent: -1,
       orbitPage: 0, T: 0, e: 0, peri: 0, phase: 0, aP: 0, isStar: true, isField: true, ring: false,
     };
     bodies.push(star);

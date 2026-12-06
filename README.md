@@ -20,6 +20,8 @@ Trubicu v čase necháva **každé** teleso: hviezdy poľa aj pomenovaných sús
 ich planéty a rovnako aj čierna diera — tá je v strede statická, takže jej
 svetová čiara nie je skrutka, ale **zvislý stĺp priamo v osi bloku**
 (žiarivý emissive stĺp orezávaný tou istou rovinou ako ostatné trubice).
+Planéty poľa nechávajú po stovkách obehov časový priemer — priesvitný žiarivý
+**obal (priehliadu)** okolo trubice svojej hviezdy.
 
 ## Ako to funguje
 
@@ -61,14 +63,16 @@ stavu, takže uzávery svetových trubíc presne sedia v rovine rezu.
   s polomerom), teda uhlová rýchlosť klesá s r — sústavy sa za slider časom
   navzájom šmýkajú a tvoria špirálový vzor. Galaktické častice sa točia tou
   istou krivkou priamo vo vertex shaderi.
-- **Časové osi:** slider [0,1] = 9 simulovaných rokov vnútri sústavy; blok má
-  48 jednotiek výšky, takže pri plnom posunutí je časopriestorový objekt s
-  trubicami naozaj masívny a dlhý. Galaktický obeh je na tú istú os
-  zkomprimovaný, aby bol šmyk viditeľný.
+- **Časové osi:** slider [0,1] = 900 simulovaných rokov vnútri sústavy; blok má
+  64 jednotiek výšky, takže pri plnom posunutí je časopriestorový objekt s
+  trubicami naozaj masívny a dlhý. Rozlíšenie trubíc planét sa počíta z obežnej
+  doby (~9 krokov na obeh), takže sa pri stovkách obehov nelamajú na kusy.
+  Galaktický obeh je na tú istú os zkomprimovaný, aby bol šmyk viditeľný.
 - **Čierna diera:** v 2D vesmíre je to kotúč v galaktickej rovine (čierny disk,
-  fotónový prstenec, akrečný disk ve shaderu — žiadna guľa); jej svetová čiara
-  je statická, teda zvislý žiarivý stĺp v osi bloku, orezávaný tou istou
-  rovinou ako všetky ostatné trubice.
+  fotónový prstenec, akrečný disk vo shaderi — žiadna guľa); jej svetová čiara
+  je statická, teda zvislý žiarivý stĺp v osi bloku s prstencovým uzáverom v
+  rovine rezu. Stĺp sídli vo vlastnej skupine scény, takže prežije aj každú
+  prestavbu trubíc, a je orezávaný tou istou rovinou ako všetky ostatné trubice.
 
 ## Štruktúra
 
@@ -102,9 +106,10 @@ Pre E2E/ladiace skripty exponuje stránka hook `window.__bv`
   prepínač **Žiara** vypne bloom priamo na renderer
 - svetové trubice sú orezané jednou vodorovnou rovinou (`clippingPlanes`),
   takže odhaľovanie času je skutočný orez geometrie, nie animácia
-- trubice poľa (stovky telies) sú zliaté do dvoch geometrií s vertex colors
-  a jedného zliatého uzáveru — monumentálne pole bez stoviek draw callov;
-  žiara hviezd je v jasnosti vertex colors, nie v samostatných sprite-och
+- trubice poľa (stovky telies) sú zliaté do geometrií s vertex colors
+  (hviezdy + planétové obaly) a jedného zliatého uzáveru — monumentálne pole
+  bez stoviek draw callov; žiara hviezd je v jasnosti vertex colors, nie v
+  samostatných sprite-och
 - plyn galaxie: 5 200 častíc s diferenčným obehom vo vertex shaderi;
   spirálne ramená cez logaritmickú špirálu (rovnaká krivka ako hviezdy)
 - `window.__bv` ladiaci hook (viac vyššie)
