@@ -63,11 +63,17 @@ stavu, takže uzávery svetových trubíc presne sedia v rovine rezu.
   s polomerom), teda uhlová rýchlosť klesá s r — sústavy sa za slider časom
   navzájom šmýkajú a tvoria špirálový vzor. Galaktické častice sa točia tou
   istou krivkou priamo vo vertex shaderi.
-- **Časové osi:** slider [0,1] = 900 simulovaných rokov vnútri sústavy; blok má
-  64 jednotiek výšky, takže pri plnom posunutí je časopriestorový objekt s
-  trubicami naozaj masívny a dlhý. Rozlíšenie trubíc planét sa počíta z obežnej
-  doby (~9 krokov na obeh), takže sa pri stovkách obehov nelamajú na kusy.
-  Galaktický obeh je na tú istú os zkomprimovaný, aby bol šmyk viditeľný.
+- **Časové osi:** slider [0,1] = 900 simulovaných rokov vnútri sústavy.
+  Zachováva sa **pôvodná mierka času** — 48 jednotiek na 9 rokov (≈ 5.33 j/rok) —
+  takže 900 rokov rozťahuje blok do výšky 4800 jednotiek: dlhšie trajektórie
+  pri nezmenenej priestorovej mierke, nie natlačené závitovky do rovnakej
+  dĺžky. Prehrávanie času drží pôvodný rate (~0.675 r/s pri ×1). Rozlíšenie
+  trubíc planét sa počíta z obežnej doby (~9 krokov na obeh), takže sa pri
+  stovkách obehov nelamajú na kusy. Galaktický obeh je na tú istú os
+  zkomprimovaný, aby bol šmyk viditeľný.
+- **Úvod:** 2D fáza plynie prirodzenou rýchlosťou bez trubíc a stôp — ako
+  normálne plynutie času. Odhalenie bloku odspodu nahor je strih orezávacej
+  roviny pri zmrazenom čase rezu, takže scéna sa pri ňom neotáča.
 - **Čierna diera:** v 2D vesmíre je to kotúč v galaktickej rovine (čierny disk,
   fotónový prstenec, akrečný disk vo shaderi — žiadna guľa); jej svetová čiara
   je statická, teda zvislý žiarivý stĺp v osi bloku s prstencovým uzáverom v

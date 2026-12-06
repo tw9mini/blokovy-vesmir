@@ -14,7 +14,7 @@ export function createVisuals(stageEl) {
   scene.background = new THREE.Color(0x070b17);
   scene.fog = new THREE.FogExp2(0x070b17, 0.0032);
 
-  const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, 0.1, 2600);
+  const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, 0.1, 12000);
   camera.position.set(0, -30, 135);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -29,9 +29,9 @@ export function createVisuals(stageEl) {
   const orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.065;
-  // Extremy zoomu: od kotúča planéty (0.8) po celú galaxiu s blokom (760).
+  // Extremy zoomu: od kotúča planéty (0.8) po monumentálnu vežu bloku (9000).
   orbit.minDistance = 0.8;
-  orbit.maxDistance = 760;
+  orbit.maxDistance = 9000;
   orbit.enabled = false;
 
   scene.add(new THREE.AmbientLight(0xbfd4ff, 0.55));
@@ -174,7 +174,7 @@ export function createVisuals(stageEl) {
   const SN = 2600;
   const sp = new Float32Array(SN * 3);
   for (let i = 0; i < SN; i++) {
-    const r = 900 + Math.random() * 500;
+    const r = 3000 + Math.random() * 2000;
     const u = Math.random() * TWO, v = Math.acos(2 * Math.random() - 1);
     sp[i * 3] = r * Math.sin(v) * Math.cos(u);
     sp[i * 3 + 1] = r * Math.sin(v) * Math.sin(u);
@@ -239,7 +239,9 @@ export function createVisuals(stageEl) {
     // Hmla prispôsobená vzdialenosti: pri zomknutí na planétu hustá, pri
     // monumentálnom záberi na celú galaxiu tak riedka, že nič nezahmlí.
     const d = camera.position.distanceTo(orbit.target);
-    scene.fog.density = 0.0032 * THREE.MathUtils.clamp(220 / Math.max(d, 1), 0.16, 1);
+    // Hmla: pri zomknutí hustá atmosféra, pri monumentálnej veži tak riedka,
+    // že ju neochudí (kubus distance — inak by diaľkový záber topil hmla).
+    scene.fog.density = 0.0032 * Math.min(1, Math.pow(220 / Math.max(d, 1), 3));
     if (useBloom) composer.render();
     else renderer.render(scene, camera);
   }

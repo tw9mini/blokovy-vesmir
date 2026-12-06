@@ -12,7 +12,10 @@
 // trubicu — rovnako ako čierna diera, ktorej svetová čiara je zvislá.
 
 export const TWO = Math.PI * 2;
-export const H = 64;              // výška bloku (os času) v scénových jednotkách
+// PÔVODNÁ MIERSKA ČASU: 48 jednotiek na 9 rokov = 5.333 j/rok. Pri 900 rokoch
+// sa blok roztiahne na 4800 jednotiek — dlhšie trajektórie pri nezmenennej
+// mierke, nie natlačené závitovky do rovnakej dĺžky.
+export const H = 4800;
 export const SPAN_YEARS = 900;    // simulovaných rokov na celý slider
 export const GAL_V = 8;           // plochá rotačná krivka: obr./čas = GAL_V / r
 export const PANE = 140;          // strana „kart“ 2D rezu (galaktická rovina)

@@ -361,7 +361,8 @@ function showExploration() {
   $('chapterLabel').textContent = L().exploreLabel;
   $('chapterText').textContent = L().exploreText;
   $('skip').style.display = 'none';
-  tweenCamera(new THREE.Vector3(0, -62, 120), new THREE.Vector3(0, 0, 0), 1.6);
+  applyToggles();
+  tweenCamera(new THREE.Vector3(0, -700, 1100), new THREE.Vector3(0, 0, -400), 1.6);
   for (const id of ['three', 'time', 'auto', 'planets', 'stars', 'scale']) $(id).disabled = false;
   $('pip').style.display = 'block';
   time = 0.5;
@@ -474,23 +475,27 @@ function introFrame(el) {
   $('chapterText').textContent = ch.text;
   $('progress').style.width = (el / DURATION * 100) + '%';
 
-  let revealed;
-  if (ci === 0) time = 0.12 * smooth(0, 10, el);
-  else if (ci === 1 || ci === 2) time = 0.12;
-  else if (ci === 3) { revealed = smooth(38, 46, el) * 0.9; time = revealed; }
-  else if (ci === 4) { revealed = 0.9 + 0.1 * smooth(50, 56, el); time = revealed; }
-  else { revealed = 1; time = 1; }
-  if (ci < 3) revealed = 0.12;
+  // Čas úvodu: 2D fáza plynie pôvodnou prirodzenou rýchlosťou (~0.1 r/s),
+  // takže scéna sa nedá „rýchlo točiť". Odhalenie bloku odspodu nahor je
+  // strih orezávacej roviny (cut), nie rotácia: čas rezu (time) je zmrazený.
+  const sliceT = 0.0046;
+  let cut;
+  if (el < 38) { time = cut = Math.min(sliceT, el * 0.00012); }
+  else if (el < 50) { time = sliceT; cut = smooth(38, 50, el) * 0.45; }
+  else if (el < 60) { time = sliceT; cut = 0.45 + smooth(50, 60, el) * 0.45; }
+  else { time = sliceT; cut = 1; }
 
   flat.visible = el < 12;
   block.cards.visible = el >= 20 && el < 38;
   block.tubeGroup.visible = el >= 38;
-  block.sliceGroup.visible = el >= 10;
+  block.sliceGroup.visible = true;
   if (block.cards.visible) {
     const n = Math.max(1, Math.floor(1 + (el - 20) / 18 * 35));
     block.cards.children.forEach((c, i) => { c.visible = i < n; });
   }
-  block.setRevealedTime(revealed);
+  // Úvod = normálne plynutie času: objekty nezanechávajú stopy ani trubice.
+  if (entities) for (const tr of entities.trails) tr.line.visible = false;
+  block.setRevealedTime(cut);
   updateSliceEntities(time);
   $('timeValue').textContent = fmtTime(time);
 
@@ -510,33 +515,31 @@ function introFrame(el) {
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 3) {
-    const a = 0.9, k = smooth(38, 46, el);
+    // ústup od galaxie k základni veže: kamera hľadí na odhalenú oblasť
+    const a = 0.9, k = smooth(38, 48, el);
     camPos.set(
-      THREE.MathUtils.lerp(Math.sin(a) * 84, 66, k),
-      THREE.MathUtils.lerp(-Math.cos(a) * 84, -68, k),
-      THREE.MathUtils.lerp(68 + 10 * a, 54, k),
+      THREE.MathUtils.lerp(Math.sin(a) * 84, 0, k),
+      THREE.MathUtils.lerp(-Math.cos(a) * 84, -1100, k),
+      THREE.MathUtils.lerp(68 + 10 * a, -1500, k),
     );
     camera.position.copy(camPos);
-    orbit.target.set(0, 0, 0);
+    orbit.target.set(0, 0, THREE.MathUtils.lerp(0, -1400, k));
   } else if (ci === 4) {
-    const a2 = smooth(50, 60, el) * 1.1;
-    camPos.set(
-      68 * Math.cos(a2) + 78 * Math.sin(a2),
-      -68 * Math.sin(a2) + 78 * Math.cos(a2),
-      58 + 30 * smooth(50, 60, el),
-    );
+    // celý blok: monumentálna veža svetových trubíc
+    const k = smooth(50, 60, el);
+    camPos.set(0, THREE.MathUtils.lerp(-1100, -1600, k), THREE.MathUtils.lerp(-1500, 2600, k));
     camera.position.copy(camPos);
-    orbit.target.set(0, 0, 0);
+    orbit.target.set(0, 0, THREE.MathUtils.lerp(-1400, 400, k));
   } else {
-    // ponor k Slnku: kamera zvonku galaxity, aby skrutka svetovej čiary sa čitala
-    const k = smooth(60, 66, el);
+    // ponor k Slnku: po svetovej skrutke Slnka až k jej vrcholu v veži
+    const k = smooth(60, 68, el);
     const sun = bodies.find(b => b.isStar && b.sys.key === 'sun');
     const sp = bodyPos(sun, 1);
-    camPos.set(sp.x * 1.5, sp.y * 1.5, 52);
+    camPos.set(sp.x + 150, sp.y + 150, 2350);
     camera.position.lerpVectors(
-      new THREE.Vector3(68 * Math.cos(1.1) + 78 * Math.sin(1.1), -68 * Math.sin(1.1) + 78 * Math.cos(1.1), 88),
+      new THREE.Vector3(0, -1600, 2600),
       camPos, k);
-    orbit.target.lerpVectors(new THREE.Vector3(0, 0, 0), new THREE.Vector3(sp.x, sp.y, 0), k);
+    orbit.target.lerpVectors(new THREE.Vector3(0, 0, 400), new THREE.Vector3(sp.x, sp.y, 2300), k);
   }
   camera.lookAt(orbit.target);
 }
@@ -562,7 +565,8 @@ function animate(now) {
     else introFrame(elapsed);
   } else {
     if (playing) {
-      time = (time + dt * 0.075 * timeScale) % 1;
+      // pôvodná rýchlosť plynutia času: ~0.675 r/s pri ×1 (900 r / 1333 s)
+      time = (time + dt * 0.00075 * timeScale) % 1;
       $('time').value = Math.round(time * 1000);
       block.setRevealedTime(time);
       updateSliceEntities(time);
