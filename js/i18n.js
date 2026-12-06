@@ -41,8 +41,8 @@ sk: {
     { label: '02 / 06 · Zastavený okamih', text: 'Zastavme čas. Každý okamih je jedna karta — celý vesmír naraz, uložený v dvojrozmernnej rovine.' },
     { label: '03 / 06 · Skladanie snímok', text: 'Prikladajme na seba ďalšie okamihy ako karty v balíčku: každá karta nesie iný čas, no vždy celý vesmír.' },
     { label: '04 / 06 · Spojitý časopriestor', text: 'Keby kariet bolo nekonečne veľa, splývali by do súvislých svetových trubíc. Každá hviezda za sebou takú trubicu zanecháva — zanecháva ju aj čierna diera.' },
-    { label: '05 / 06 · Blokový vesmír', text: 'Dvacat rokov dejín — od prvého okamihu po posledný — leží naraz v jednom statickom bloku. Dejiny nie sú tok, ale miesto.' },
-    { label: '06 / 06 · Zakrivené svetové čiary', text: 'Slnko nespadá do stredu, ale opisuje okolo neho skrutku. Aj jeho svetová čiara je zakrivená — celá galaxia je jedna špirála vpísaná do času.' },
+    { label: '05 / 06 · Blokový vesmír', text: 'Dvadsať rokov histórie — od prvého okamihu po posledný — leží naraz v jednom statickom bloku. Dejiny nie sú tok, ale miesto.' },
+    { label: '06 / 06 · Zakrivené svetové čiary', text: 'Slnko obieha okolo galaktického stredu a jeho svetová čiara/trubica je tiež zakrivená — celá galaxia sú špirály vpísané do času ako priestorového rozmeru.' },
   ],
   bodies: {
     sun: 'Slnko', mercury: 'Merkúr', venus: 'Venuša', earth: 'Zem', moon: 'Mesiac',
