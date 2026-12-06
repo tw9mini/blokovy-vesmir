@@ -11,8 +11,9 @@ import { TWO, GAL_V } from './physics.js';
 
 export function createVisuals(stageEl) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070b17);
-  scene.fog = new THREE.FogExp2(0x070b17, 0.0032);
+  // Pozadie je čierne a prázdne: vesmír je dvojrozmerný, takže hviezdna
+  // obálka ani hmla by navodili dojem, že v trojrozmernom priestore leží.
+  scene.background = new THREE.Color(0x000000);
 
   const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, 0.1, 12000);
   camera.position.set(0, -30, 135);
@@ -171,23 +172,6 @@ export function createVisuals(stageEl) {
   galaxy.frustumCulled = false;
   scene.add(galaxy);
 
-  // ——— Hviezdne pozadie ———
-  const SN = 2600;
-  const sp = new Float32Array(SN * 3);
-  for (let i = 0; i < SN; i++) {
-    const r = 3000 + Math.random() * 2000;
-    const u = Math.random() * TWO, v = Math.acos(2 * Math.random() - 1);
-    sp[i * 3] = r * Math.sin(v) * Math.cos(u);
-    sp[i * 3 + 1] = r * Math.sin(v) * Math.sin(u);
-    sp[i * 3 + 2] = r * Math.cos(v);
-  }
-  const sGeo = new THREE.BufferGeometry();
-  sGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-  const starfield = new THREE.Points(sGeo, new THREE.PointsMaterial({
-    color: 0x8fa8c8, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.8, fog: false,
-  }));
-  scene.add(starfield);
-
   // ——— Pomocné textúry: glow sprite a menovky ———
   function makeGlowTexture() {
     const c = document.createElement('canvas');
@@ -237,12 +221,6 @@ export function createVisuals(stageEl) {
     diskUniforms.uTime.value = t * 6;
     diskUniforms.uWall.value = wall;
     diskUniforms.uCamPhi.value = Math.atan2(camera.position.y, camera.position.x);
-    // Hmla prispôsobená vzdialenosti: pri zomknutí na planétu hustá, pri
-    // monumentálnom záberi na celú galaxiu tak riedka, že nič nezahmlí.
-    const d = camera.position.distanceTo(orbit.target);
-    // Hmla: pri zomknutí hustá atmosféra, pri monumentálnej veži tak riedka,
-    // že ju neochudí (kubus distance — inak by diaľkový záber topil hmla).
-    scene.fog.density = 0.0032 * Math.min(1, Math.pow(220 / Math.max(d, 1), 3));
     if (useBloom) composer.render();
     else renderer.render(scene, camera);
   }

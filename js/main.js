@@ -22,7 +22,8 @@ const L = () => I18N[lang];
 
 const visuals = createVisuals($('stage'));
 const { scene, camera, renderer, orbit } = visuals;
-const block = createBlock(scene);
+const glowTex = visuals.makeGlowTexture();
+const block = createBlock(scene, glowTex);
 
 const flat = new THREE.Group();
 scene.add(flat);
@@ -47,7 +48,7 @@ const starLights = [];
 let entities = null;
 
 // ——— body hviezd poľa: jedna Points geometria v orezávacej rovine ———
-const fieldGlowTex = visuals.makeGlowTexture();
+const fieldGlowTex = glowTex;
 let fieldGlow = null;
 function rebuildFieldGlow(list) {
   if (fieldGlow) {
@@ -486,18 +487,19 @@ function introFrame(el) {
   const sliceT = 0.2;   // zmrazený moment: 4 rok — planéty už viditeľne sahnuli
   let cut;
   if (el < 20) { time = cut = Math.min(sliceT, el * 0.0067); }
-  else if (el < 38) { time = sliceT; cut = (el - 20) / 18 * 0.9; }   // rezu rastie s počtom skladaných kariet
-  else if (el < 50) { time = sliceT; cut = 0.9 + smooth(38, 50, el) * 0.1; }
+  else if (el < 38) { time = sliceT; cut = 0; }   // karty sú statické, trubice ešte nie
+  else if (el < 50) { time = sliceT; cut = smooth(38, 50, el); }   // nekonečne veľa kariet → súvislé trubice
   else { time = sliceT; cut = 1; }
 
   // 2D vrstva zostáva vidieť aj v druhom slajde (vesmír nesmie zmiznúť);
   // mizne až keď preberú karty snímok. Trubice vrátane stĺpa čiernej diery
-  // sa objavia až pri skladaní kariet — predtým nesmú byť žiadne stopy.
+  // vzniknú až v štvrtej kapitole, keď sa karty stanú nekonečnými —
+  // pri skladaním statických kariet nesmú byť žiadne trubice.
   flat.visible = el < 20;
   block.cards.visible = el >= 20 && el < 38;
-  block.tubeGroup.visible = el >= 20;
-  block.bhGroup.visible = el >= 20;
-  block.sliceGroup.visible = true;
+  block.tubeGroup.visible = el >= 38;
+  block.bhGroup.visible = el >= 38;
+  block.sliceGroup.visible = el < 20 || el >= 38;
   if (block.cards.visible) {
     const n = Math.max(4, Math.floor(4 + (el - 20) / 18 * 32));
     block.cards.children.forEach((c, i) => { c.visible = i < n; });
@@ -519,17 +521,17 @@ function introFrame(el) {
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 2) {
-    // skladanie kariet: kamera je čelnejšie, aby bolo vidieť obsah kariet
-    // aj to, ako sa balíček dopĺňa jedna karta po druhej
-    const a = 0.35 + smooth(20, 38, el) * 0.35;
-    camPos.set(Math.sin(a) * 180, -Math.cos(a) * 180, 300);
+    // skladanie kariet: šikmá kamera, aby boli vidieť medzery medzi kartami
+    // aj bodky telies posunuté na každej karte inak
+    const a = 0.9 + smooth(20, 38, el) * 0.4;
+    camPos.set(Math.sin(a) * 260, -Math.cos(a) * 260, 150);
     camera.position.copy(camPos);
     orbit.target.set(0, 0, 0);
   } else if (ci === 3) {
     // ústup od balíčka kariet k pohľadu z boku: kamera uvidela minulosť
-    // ako karty, teraz uvidí tú istú minulosť ako trubicu
+    // ako statické karty, teraz uvidí tú istú minulosť ako trubice
     const k = smooth(38, 48, el);
-    camera.position.lerpVectors(new THREE.Vector3(116, -138, 300), new THREE.Vector3(0, -200, 55), k);
+    camera.position.lerpVectors(new THREE.Vector3(250, -70, 150), new THREE.Vector3(0, -200, 55), k);
     orbit.target.set(0, 0, 0);
   } else if (ci === 4) {
     // celý blok: monumentálna veža svetových trubíc

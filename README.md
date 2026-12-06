@@ -30,9 +30,12 @@ takže závitovky pôsobia plynulo, nie hranato.
 1. **01 / 06 — Galaktická rovina** — celý vesmír v dvoch rozmeroch: čierna
    diera v strede, pole hviezd na obežných dráhach okolo nej.
 2. **02 / 06 — Zastavený okamih** — jedna ohraničená „karta“ = celý vesmír v jednom čase.
-3. **03 / 06 — Skladanie snímok** — karty sa skládajú na seba ako balíček.
-4. **04 / 06 — Spojitý časopriestor** — nekonečne veľa snímok dá súvislé
-   svetové trubice; každá hviezda je skrutka okolo čiernej diery a jej stĺpa.
+3. **03 / 06 — Skladanie snímok** — statické karty ako balíček: na každej
+   sú telesá posunuté podľa okamihu jej snímky, medzi kartami sú medzery.
+   Žiadne trubice tu ešte nie sú.
+4. **04 / 06 — Spojitý časopriestor** — nekonečne veľa plynulo naskladaných
+   kariet sa mení na súvislé svetové trubice; každá hviezda je skrutka
+   okolo čiernej diery a jej stĺpa.
 5. **05 / 06 — Blokový vesmír** — celá história je jeden statický geometrický blok.
 6. **06 / 06 — Zakrivené svetové čiary** — ponor k Slnku: aj jeho svetová
    čiara je zakrivená, galaxia je jedna špirála v čase.
@@ -117,8 +120,11 @@ Pre E2E/ladiace skripty exponuje stránka hook `window.__bv`
   (hviezdy + planéty) a jedného zliatého uzáveru — monumentálne pole bez
   stoviek draw callov; žiara hviezd je v jasnosti vertex colors, nie v
   samostatných sprite-och
-- balíček kariet má pevnú medzeru (7 jednotiek) nezávislú od výšky bloku,
-  takže skladanie snímok prebieha vždy tesne pri sebe a v záberi kamery
+- balíček kariet má pevnú medzeru (5 jednotiek); každá karta nesie statické
+  bodky telies (glow pointsy) posunuté podľa svojho okamihu — trubice vznikajú
+  až v štvrtej kapitole, nie pri skladaní
+- pozadie je čierne a prázdne: žiadna hviezdna obálka ani hmla, aby dvojrozmerný
+  vesmír nepôsobil, akoby ležal v trojrozmernom priestore
 - plyn galaxie: 5 200 častíc s diferenčným obehom vo vertex shaderi;
   spirálne ramená cez logaritmickú špirálu (rovnaká krivka ako hviezdy)
 - `window.__bv` ladiaci hook (viac vyššie)

@@ -17,7 +17,7 @@ const F_PSTEPS = 700;     // trubice planét poľa (~7 krokov na obeh najrýchle
 // nelamala na kusy (~9 krokov na obeh, najrýchlejšia strop).
 const bodySteps = b => Math.min(36000, Math.max(500, Math.round(9 * SPAN_YEARS / b.T)));
 
-export function createBlock(scene) {
+export function createBlock(scene, glowTex) {
   const block = new THREE.Group();
   scene.add(block);
   const tubeGroup = new THREE.Group();
@@ -269,21 +269,39 @@ export function createBlock(scene) {
     const paneMat = new THREE.MeshBasicMaterial({ color: 0x153956, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
     const frameMat = new THREE.LineBasicMaterial({ color: 0x70dffc, transparent: true, opacity: 0.6 });
     shared.push(paneGeo, frameGeo, paneMat, frameMat);
-    // Na 140-jednotkovej kartě by reálné poloměry telies (0.1–0.3) byly
-    // podpixelové — karta by vyzerala prázdná. Kotúčky mať zväčšené, aby
-    // snímku nesúcu vesmír bolo naozaj vidieť.
-    // Karty sú len snímky roviny (tabuľa + rám), žiadne kotúčky telies — tie
-    // by v záberi boli len farebnými blobmi. Obsah nesú trubice, ktoré v tejto
-    // kapitole rastú spolu so skladaním. Rozostup zodpovedá času bloku, takže
-    // balíček kariet presne obaľuje rastúci zväzok svetových trubíc.
+    // Každá karta je statická snímka vesmíru v jednom okamihu: telesá sú
+    // svetelné bodky posunuté podľa času danej karty a karty sú oddelené
+    // medzerami. Žiadne trubice tu ešte nie sú — tie vzniknú až vtedy, keď
+    // sa karty stanú nekonečnými (štvrta kapitola).
     const N = 36;
+    const GAP = 5;
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1) * 0.9;
-      const z = H * (t - 0.5);
+      const z = (i - (N - 1) / 2) * GAP;
       const group = new THREE.Group();
       group.position.z = z;
       group.add(new THREE.Mesh(paneGeo, paneMat));
       group.add(new THREE.LineSegments(frameGeo, frameMat));
+      const pos = new Float32Array(list.length * 3);
+      const col = new Float32Array(list.length * 3);
+      const c = new THREE.Color();
+      list.forEach((b, j) => {
+        const p = bodyPos(b, t);
+        pos[j * 3] = p.x; pos[j * 3 + 1] = p.y; pos[j * 3 + 2] = 0.03;
+        c.set(b.color).multiplyScalar(b.isStar ? 1.5 : 1.0);
+        col[j * 3] = c.r; col[j * 3 + 1] = c.g; col[j * 3 + 2] = c.b;
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const mat = new THREE.PointsMaterial({
+        size: 10, sizeAttenuation: false, map: glowTex, vertexColors: true,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      });
+      shared.push(geo, mat);
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      group.add(pts);
       group.userData.t = t;
       cards.add(group);
     }
