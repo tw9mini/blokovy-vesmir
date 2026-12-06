@@ -268,7 +268,14 @@ export function createBlock(scene, glowTex) {
     const frameGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(PANE, PANE));
     const paneMat = new THREE.MeshBasicMaterial({ color: 0x153956, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
     const frameMat = new THREE.LineBasicMaterial({ color: 0x70dffc, transparent: true, opacity: 0.6 });
-    shared.push(paneGeo, frameGeo, paneMat, frameMat);
+    // čierna diera je súčasť vesmíru v KAŽDOM okamihu, teda aj na každej karte:
+    // horizont + fotónový prstenec v strede galaktickej roviny (geometria je
+    // zdieľaná, jednotlivé karty sú len inštancie)
+    const bhDiscGeo = new THREE.CircleGeometry(1.6, 32);
+    const bhDiscMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+    const bhRingGeo = new THREE.RingGeometry(1.75, 2.35, 48);
+    const bhRingMat = new THREE.MeshBasicMaterial({ color: 0xff9a3c, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+    shared.push(paneGeo, frameGeo, paneMat, frameMat, bhDiscGeo, bhDiscMat, bhRingGeo, bhRingMat);
     // Každá karta je statická snímka vesmíru v jednom okamihu: telesá sú
     // svetelné bodky posunuté podľa času danej karty a karty sú oddelené
     // medzerami. Žiadne trubice tu ešte nie sú — tie vzniknú až vtedy, keď
@@ -282,6 +289,12 @@ export function createBlock(scene, glowTex) {
       group.position.z = z;
       group.add(new THREE.Mesh(paneGeo, paneMat));
       group.add(new THREE.LineSegments(frameGeo, frameMat));
+      const bhDisc = new THREE.Mesh(bhDiscGeo, bhDiscMat);
+      bhDisc.position.set(0, 0, 0.03);
+      group.add(bhDisc);
+      const bhRing = new THREE.Mesh(bhRingGeo, bhRingMat);
+      bhRing.position.set(0, 0, 0.035);
+      group.add(bhRing);
       const pos = new Float32Array(list.length * 3);
       const col = new Float32Array(list.length * 3);
       const c = new THREE.Color();
@@ -332,6 +345,52 @@ export function createBlock(scene, glowTex) {
   bhTube.frustumCulled = false;
   bhTube.visible = false;
   bhGroup.add(bhTube);
+
+  // Svetová trubica akrečného disku: žiara okolo diery nie je dekorácia, ale
+  // hmota v obehu — v každom okamihu obieha okolo horizontu, takže aj ona
+  // necháva trubicu. Za ňu slúži skrutkovitý val: posun pruhov s výškou je
+  // rotácia v čase (závit = diferenciálna rotácia), orezávaný tou istou
+  // rovinou ako ostatné trubice.
+  function makeSwirlTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 512;
+    const g = c.getContext('2d');
+    for (let k = 0; k < 6; k++) {
+      for (const dx of [-256, 0, 256]) {   // trojkopia pre bezšvový šev
+        const x0 = k * 256 / 6 + dx;
+        g.strokeStyle = 'rgba(255,150,60,0.9)';
+        g.lineWidth = 9;
+        g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0 + 256, 512); g.stroke();
+        g.strokeStyle = 'rgba(255,220,160,0.9)';
+        g.lineWidth = 3;
+        g.beginPath(); g.moveTo(x0 + 4, 0); g.lineTo(x0 + 260, 512); g.stroke();
+      }
+    }
+    // zhasnutie na oboch koncoch, aby val nekončil ostrou hranou
+    g.globalCompositeOperation = 'destination-in';
+    const grad = g.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.12, 'rgba(0,0,0,1)');
+    grad.addColorStop(0.88, 'rgba(0,0,0,1)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 512);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const bhShell = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.2, 3.2, H, 48, 1, true),
+    new THREE.MeshBasicMaterial({
+      map: makeSwirlTexture(), transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      depthWrite: false, clippingPlanes: [cutPlane], fog: false,
+    }),
+  );
+  bhShell.frustumCulled = false;
+  bhShell.visible = false;
+  bhGroup.add(bhShell);
   // Rez stĺpom: prstenec, ktorý zhora necháva čierne horizonte a svieti ako
   // priesečník svetovej trubice s orezávacou rovinou.
   const bhCap = new THREE.Mesh(
@@ -363,6 +422,7 @@ export function createBlock(scene, glowTex) {
       writeFieldCaps(t, z);
     }
     bhTube.visible = t > 0;
+    bhShell.visible = t > 0;
     bhCap.visible = t > 0;
     bhCap.position.set(0, 0, z + 0.004);
     sliceGroup.position.z = z;

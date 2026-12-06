@@ -374,6 +374,7 @@ function showExploration() {
   block.tubeGroup.visible = true;
   block.bhGroup.visible = true;
   block.sliceGroup.visible = true;
+  visuals.blackHole.visible = true;
   mountSlice(block.overlay);
   block.setRevealedTime(time);
   updateSliceEntities(time);
@@ -497,6 +498,10 @@ function introFrame(el) {
   block.tubeGroup.visible = el >= 38;
   block.bhGroup.visible = el >= 38;
   block.sliceGroup.visible = el < 20 || el >= 38;
+  // pri skladaní kariet žiadna plávajúca diera v strede balíka: jej disk by
+  // visel ako hmlovina uprostred časového bloku; diera patrí do 2D fázy a až
+  // spolu so stĺpom jej svetovej čiary
+  visuals.blackHole.visible = el < 20 || el >= 38;
   if (block.cards.visible) {
     const n = Math.max(4, Math.floor(4 + (el - 20) / 18 * 32));
     block.cards.children.forEach((c, i) => { c.visible = i < n; });
@@ -598,8 +603,9 @@ function animate(now) {
     orbit.update();
   }
 
-  // svetlá hviezd v rovine rezu
-  const lz = flat.visible ? 6 : block.cutPlane.constant;
+  // svetlá hviezd v rovine rezu; v 2D fáze leží diera v galaktickej rovine
+  // (0.6 je len offset proti z-fightu s nepriehľadným horizontom)
+  const lz = flat.visible ? 0.6 : block.cutPlane.constant;
   for (const sl of starLights) {
     const p = bodyPos(sl.body, time);
     sl.light.position.set(p.x, p.y, lz);
